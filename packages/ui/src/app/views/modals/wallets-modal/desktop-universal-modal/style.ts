@@ -1,6 +1,7 @@
 import { styled } from 'solid-styled-components';
 import { Button, H2, QRCode, Text, Image } from 'src/app/components';
 import { BorderRadiusConfig } from 'src/app/models/border-radius-config';
+import { WalletsRowToggle } from 'src/app/components/wallets-row-toggle';
 
 const borders: BorderRadiusConfig = {
     m: '16px',
@@ -30,6 +31,22 @@ export const H2AvailableWalletsStyled = styled(H2)`
 export const QRCodeStyled = styled(QRCode)`
     margin-top: 24px;
     margin-bottom: 14px;
+`;
+
+/**
+ * With `isCompact`, the toggle under the caption that folds the wallets row away and back, in place
+ * of the row's heading. Folded, it ends the screen 24px above the modal's edge.
+ */
+export const OtherWalletsToggleStyled = styled(WalletsRowToggle)`
+    margin: 0 auto 8px;
+`;
+
+/**
+ * The wallets row, under its heading or, with `isCompact`, under the toggle. Its gap to the toggle
+ * is padding, not margin, so the row keeps its place when it is lifted out of the layout to fold.
+ */
+export const WalletsRowStyled = styled.div<{ foldable: boolean }>`
+    padding-top: ${props => (props.foldable ? '8px' : '0')};
 `;
 
 export const WalletsContainerStyled = styled.ul`

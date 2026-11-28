@@ -51,11 +51,11 @@ export interface UIPreferences {
     withSecondaryButton?: boolean;
 
     /**
-     * Fold the wallets row of the mobile wallets screen away under the "Connect Telegram" button
-     * (and the Gram Wallet button with `withSecondaryButton`). An "Other wallets" button, showing
-     * the icons of the row's first wallets, unfolds it in place of the row heading. It only
-     * applies when one of those buttons is shown and the row has a wallet to show; otherwise the
-     * row is always shown.
+     * Fold the wallets row of the wallets screen away behind an "Other wallets" button, which
+     * shows the icons of the row's first wallets and unfolds it in place of the row heading.
+     * On mobile the row folds under the "Connect Telegram" button (and the Gram Wallet button with
+     * `withSecondaryButton`), and only when one of those buttons is shown and the row has a wallet
+     * to show; otherwise the row is always shown. On desktop it folds under the QR code.
      *
      * @default false
      */

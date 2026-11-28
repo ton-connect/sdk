@@ -8,14 +8,12 @@ import {
     For,
     Show
 } from 'solid-js';
-import { ArrowIcon, FourWalletsItem, QRIcon, TelegramIcon, WalletItem } from 'src/app/components';
+import { FourWalletsItem, QRIcon, TelegramIcon, WalletItem } from 'src/app/components';
+import { foldWalletsRow, unfoldWalletsRow } from 'src/app/components/wallets-row-toggle';
 import {
     ButtonWalletIconStyled,
     GramWalletButtonStyled,
     OtherWalletsToggleStyled,
-    ToggleChevronStyled,
-    ToggleWalletImageStyled,
-    ToggleWalletsStyled,
     H1Styled,
     H2Styled,
     StyledLeftActionButton,
@@ -41,11 +39,8 @@ import { WalletsModalState } from 'src/models';
 import { logDebug } from 'src/app/utils/log';
 import { useI18n } from '@solid-primitives/i18n';
 import { useTheme } from 'solid-styled-components';
-import { animate } from 'src/app/utils/animate';
-import { getWindow } from 'src/app/utils/web-api';
 import { Transition } from 'solid-transition-group';
 import { Crossfade } from 'src/app/components/crossfade';
-import { EASE_STANDARD, RESIZE_DURATION } from 'src/app/styles/motion';
 
 const DIAMOND_SIZE = 120;
 // Gram Wallet shines together with the Telegram button, fainter
@@ -69,62 +64,6 @@ interface MobileUniversalModalProps {
     rowUnfolded?: boolean;
 
     onRowUnfoldedChange?: (unfolded: boolean) => void;
-}
-
-const prefersReducedMotion = (): boolean =>
-    !!getWindow()?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/**
- * The unfolded wallets come in from under the toggle as the sheet grows to fit them, at the same
- * time as the toggle's icons fold away.
- */
-function unfold(el: Element, done: () => void): void {
-    if (prefersReducedMotion()) {
-        done();
-        return;
-    }
-
-    animate(
-        el,
-        [
-            { opacity: 0, transform: 'translateY(-12px)' },
-            { opacity: 1, transform: 'none' }
-        ],
-        { duration: RESIZE_DURATION, easing: EASE_STANDARD }
-    ).finished.then(done, done);
-}
-
-/**
- * Folding back, everything moves at once: the toggle's icons return, the wallets fade out under
- * it, and the sheet shrinks. The wallets leave the layout as they start to fade, so the sheet
- * begins shrinking straight away instead of after them, and they fade where they were.
- */
-function fold(el: Element, done: () => void): void {
-    if (prefersReducedMotion() || !(el instanceof HTMLElement)) {
-        done();
-        return;
-    }
-
-    // The tiles are on their way out: no focus or screen reader should land on them meanwhile
-    el.setAttribute('inert', '');
-
-    const { offsetTop, offsetLeft, offsetWidth } = el;
-    Object.assign(el.style, {
-        position: 'absolute',
-        top: `${offsetTop}px`,
-        left: `${offsetLeft}px`,
-        width: `${offsetWidth}px`,
-        pointerEvents: 'none'
-    });
-
-    animate(
-        el,
-        [
-            { opacity: 1, transform: 'none' },
-            { opacity: 0, transform: 'translateY(-12px)' }
-        ],
-        { duration: 260, easing: EASE_STANDARD, fill: 'forwards' }
-    ).finished.then(done, done);
 }
 
 export const MobileUniversalModal: Component<MobileUniversalModalProps> = props => {
@@ -376,30 +315,14 @@ export const MobileUniversalModal: Component<MobileUniversalModalProps> = props 
                         <Show when={isRowFoldable()}>
                             <OtherWalletsToggleStyled
                                 id={toggleId}
-                                type="button"
-                                aria-expanded={isRowUnfolded()}
-                                aria-controls={isRowUnfolded() ? rowId : undefined}
+                                rowId={rowId}
+                                open={isRowUnfolded()}
+                                walletIcons={visibleWallets().map(wallet => wallet.imageUrl)}
+                                translationKey="walletModal.mobileUniversalModal.otherWallets"
                                 onClick={() => setIsRowUnfolded(!isRowUnfolded())}
-                                data-tc-wallets-row-toggle="true"
-                            >
-                                <Show when={visibleWallets().length > 0}>
-                                    <ToggleWalletsStyled open={isRowUnfolded()} aria-hidden="true">
-                                        <For each={visibleWallets()}>
-                                            {wallet => (
-                                                <ToggleWalletImageStyled src={wallet.imageUrl} />
-                                            )}
-                                        </For>
-                                    </ToggleWalletsStyled>
-                                </Show>
-                                <Translation translationKey="walletModal.mobileUniversalModal.otherWallets">
-                                    Other wallets
-                                </Translation>
-                                <ToggleChevronStyled open={isRowUnfolded()} aria-hidden="true">
-                                    <ArrowIcon direction="bottom" />
-                                </ToggleChevronStyled>
-                            </OtherWalletsToggleStyled>
+                            />
                         </Show>
-                        <Transition onEnter={unfold} onExit={fold}>
+                        <Transition onEnter={unfoldWalletsRow} onExit={foldWalletsRow}>
                             <Show when={isRowShown()}>
                                 <div
                                     id={rowId}

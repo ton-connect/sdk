@@ -94,7 +94,7 @@ export const WalletsModal: Component = () => {
         'missing-features' | 'not-supported' | null
     >(null);
     const [selectedTab, setSelectedTab] = createSignal<'universal' | 'all-wallets'>('universal');
-    // Kept here rather than on the mobile screen, which is rebuilt every time the user comes back
+    // Kept here rather than on the wallets screen, which is rebuilt every time the user comes back
     // to it, so the folded row stays open until the modal closes.
     const [isWalletsRowUnfolded, setIsWalletsRowUnfolded] = createSignal(false);
 
