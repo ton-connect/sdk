@@ -1,5 +1,18 @@
 # Changelog @tonconnect/ui-react
 
+## 6.1.0
+
+### Minor Changes
+
+- `uiPreferences.isCompact` now folds the wallets row of the desktop wallets screen too, through
+  `@tonconnect/ui` 6.1.0.
+
+### Patch Changes
+
+- Updated dependencies [2b240d2]
+- Updated dependencies [2b240d2]
+    - @tonconnect/ui@6.1.0
+
 ## 6.0.0
 
 ### Major Changes
