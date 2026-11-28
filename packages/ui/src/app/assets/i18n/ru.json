@@ -74,7 +74,8 @@
     "desktopUniversalModal": {
       "connectYourWallet": "Подключите TON-кошелёк",
       "scan": "Отсканируйте QR-код камерой телефона",
-      "availableWallets": "Доступные кошельки"
+      "availableWallets": "Доступные кошельки",
+      "otherWallets": "Другие кошельки"
     },
     "mobileConnectionModal": {
       "showQR": "Показать QR-код",

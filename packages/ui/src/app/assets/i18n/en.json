@@ -74,7 +74,8 @@
     "desktopUniversalModal": {
       "connectYourWallet": "Connect your TON wallet",
       "scan": "Scan with your mobile wallet",
-      "availableWallets": "Available wallets"
+      "availableWallets": "Available wallets",
+      "otherWallets": "Other wallets"
     },
     "mobileConnectionModal": {
       "showQR": "Show QR Code",
