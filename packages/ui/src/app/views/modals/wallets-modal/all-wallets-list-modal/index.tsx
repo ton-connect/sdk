@@ -11,7 +11,7 @@ import {
     WalletsNotSupportedNotifierText
 } from './style';
 import { isMobile } from 'src/app/hooks/isMobile';
-import { orderWalletsByRank, supportsMobile } from 'src/app/utils/wallets';
+import { orderWalletsByRank, supportsWalletSheet } from 'src/app/utils/wallets';
 import { ScrollContainer } from 'src/app/components/scroll-container';
 import { ExclamationIcon } from 'src/app/components/icons/exclamation-icon';
 import { Transition } from 'solid-transition-group';
@@ -95,7 +95,7 @@ export const AllWalletsListModal: Component<DesktopSelectWalletModalProps> = pro
     };
 
     const walletsList = (): UIWalletInfo[] =>
-        isMobile() ? props.walletsList.filter(supportsMobile) : props.walletsList;
+        isMobile() ? props.walletsList.filter(supportsWalletSheet) : props.walletsList;
 
     const supportedWallets = (): UIWalletInfo[] =>
         orderWalletsByRank(walletsList().filter(wallet => wallet.isSupportRequiredFeatures));

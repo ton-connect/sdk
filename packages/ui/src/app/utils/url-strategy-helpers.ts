@@ -3,6 +3,7 @@ import {
     isInTelegramBrowser,
     isInTMA,
     isTmaPlatform,
+    sendOpenExternalWalletLink,
     sendOpenTelegramLink
 } from 'src/app/utils/tma-api';
 import {
@@ -329,6 +330,12 @@ export function redirectToWallet(
             }
 
             const linkWithStrategy = addReturnStrategy(universalLink, options.returnStrategy);
+            // Native Telegram webviews can reject the wallet scheme or suppress the popup.
+            // Keep the Mini App open and hand the HTTPS link to Telegram during the click.
+            if (sendOpenExternalWalletLink(linkWithStrategy)) {
+                setOpenMethod('universal-link');
+                return;
+            }
             const useDeepLink = !!deepLink && !options.forceRedirect;
 
             // In case of deep link, use the `custom-deeplink` strategy with fallback to `universal-link`.

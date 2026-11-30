@@ -1,7 +1,13 @@
-import { WalletInfo, TonConnect, isWalletInfoCurrentlyInjected } from '@tonconnect/sdk';
+import {
+    WalletInfo,
+    TonConnect,
+    isWalletInfoCurrentlyInjected,
+    getTmaPlatform
+} from '@tonconnect/sdk';
 import { UIWallet } from 'src/models/ui-wallet';
 import { WalletsListConfiguration } from 'src/models';
 import { mergeConcat } from 'src/app/utils/array';
+import { getUserAgent } from 'src/app/utils/web-api';
 
 export function uiWalletToWalletInfo(uiWallet: UIWallet): WalletInfo {
     if ('jsBridgeKey' in uiWallet) {
@@ -40,6 +46,20 @@ export function supportsDesktop(walletInfo: WalletInfo): boolean {
 
 export function supportsMobile(walletInfo: WalletInfo): boolean {
     return walletInfo.platforms.some(w => ['ios', 'android'].includes(w));
+}
+
+/** A phone-sized Telegram desktop window can open wallets installed on its host OS. */
+export function supportsWalletSheet(wallet: WalletInfo): boolean {
+    if (supportsMobile(wallet)) return true;
+    const platform = getTmaPlatform();
+    if (platform === 'macos') return wallet.platforms.includes('macos');
+    if (platform === 'tdesktop') {
+        const { os } = getUserAgent();
+        return (
+            (os === 'macos' || os === 'windows' || os === 'linux') && wallet.platforms.includes(os)
+        );
+    }
+    return false;
 }
 
 export function supportsExtension(walletInfo: WalletInfo): boolean {

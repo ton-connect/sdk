@@ -23,7 +23,7 @@ import {
 } from './style';
 import { setLastSelectedWalletInfo, setLastVisibleWalletsInfo } from 'src/app/state/modals-state';
 import { appState } from 'src/app/state/app.state';
-import { orderWalletsByRank, supportsMobile } from 'src/app/utils/wallets';
+import { orderWalletsByRank, supportsWalletSheet } from 'src/app/utils/wallets';
 import { GRAM_WALLET_APP_NAME, TELEGRAM_WALLET_APP_NAME } from 'src/app/env/WALLET_APP_NAMES';
 import { copyToClipboard } from 'src/app/utils/copy-to-clipboard';
 import { MobileUniversalQR } from './mobile-universal-qr';
@@ -80,7 +80,9 @@ export const MobileUniversalModal: Component<MobileUniversalModalProps> = props 
             : [TELEGRAM_WALLET_APP_NAME];
 
     const walletsList = (): UIWalletInfo[] =>
-        props.walletsList.filter(w => supportsMobile(w) && !shortcutAppNames().includes(w.appName));
+        props.walletsList.filter(
+            w => supportsWalletSheet(w) && !shortcutAppNames().includes(w.appName)
+        );
     const shouldShowMoreButton = (): boolean => walletsList().length > 7;
 
     /** A promoted wallet is only offered when it is actually connectable from this screen. */
@@ -88,7 +90,7 @@ export const MobileUniversalModal: Component<MobileUniversalModalProps> = props 
         props.walletsList.find(
             wallet =>
                 wallet.appName === appName &&
-                supportsMobile(wallet) &&
+                supportsWalletSheet(wallet) &&
                 wallet.isSupportRequiredFeatures
         ) ?? null;
 
