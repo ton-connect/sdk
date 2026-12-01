@@ -7,7 +7,9 @@ import {
     setWalletsModalState
 } from 'src/app/state/modals-state';
 import { redirectToTelegram } from 'src/app/utils/url-strategy-helpers';
-import { setAppState } from 'src/app/state/app.state';
+import { appState, setAppState } from 'src/app/state/app.state';
+import { createSignal, Show } from 'solid-js';
+import { UserRejectsError } from '@tonconnect/sdk';
 import { WalletsModal } from 'src/app/views/modals/wallets-modal/wallets-modal';
 import { TonConnectUiContext } from 'src/app/state/ton-connect-ui.context';
 import { updateIsMobile } from 'src/app/hooks/isMobile';
@@ -278,6 +280,81 @@ describe('views/desktop-universal-modal: Telegram button', () => {
         expect(vi.mocked(redirectToTelegram).mock.calls[1]![1]).toEqual(
             expect.objectContaining({ forceRedirect: true })
         );
+    });
+
+    it('starts a new request when a wallet declines, so the QR code and the button work again', () => {
+        setAppState({ isCompact: true });
+        const telegramInTelegram = {
+            ...telegram!,
+            universalLink: 'https://t.me/wallet?attach=wallet'
+        };
+        const h = mountModal(
+            () => (
+                <DesktopUniversalModal
+                    walletsList={[telegramInTelegram, tonkeeper!]}
+                    additionalRequest={{}}
+                    walletModalState={OPENED}
+                    onSelect={() => {}}
+                    onSelectAllWallets={() => {}}
+                />
+            ),
+            'tc://?v=2&id=first&trace_id=trace-1&r=%7B%7D'
+        );
+        dispose = h.dispose;
+        clickButton(h.root, 'Connect Telegram');
+        h.connect.mockClear();
+        h.connect.mockReturnValue('tc://?v=2&id=second&trace_id=trace-1&r=%7B%7D');
+
+        // The decline came on Telegram's bridge, and the connector closed the others
+        h.failConnection(new UserRejectsError());
+
+        // A new request on the bridges of the whole list, for the QR code to show
+        expect(h.connect.mock.calls).toEqual([
+            [
+                [{ bridgeUrl: telegram!.bridgeUrl }, { bridgeUrl: tonkeeper!.bridgeUrl }],
+                {},
+                { traceId: 'trace-1', linkDisplayOnly: true }
+            ]
+        ]);
+
+        clickButton(h.root, 'Connect Telegram');
+
+        // Telegram gets the new request, in the app again rather than on the web page
+        expect(vi.mocked(redirectToTelegram).mock.calls[1]).toEqual([
+            'https://t.me/wallet/start?startapp=tonconnect-v__2-id__second-trace--5Fid__trace--2D1-r__--7B--7D',
+            expect.objectContaining({ forceRedirect: false })
+        ]);
+    });
+
+    it('starts no request once the modal has left the screen over the error', () => {
+        setAppState({ isCompact: true });
+        const [shown, setShown] = createSignal(true);
+        const h = mountModal(() => {
+            // Subscribed before the screen, as the modal is, and leaving it on the error
+            appState.connector.onStatusChange(
+                () => {},
+                () => setShown(false)
+            );
+            return (
+                <Show when={shown()}>
+                    <DesktopUniversalModal
+                        walletsList={[telegram!, tonkeeper!]}
+                        additionalRequest={{}}
+                        walletModalState={OPENED}
+                        onSelect={() => {}}
+                        onSelectAllWallets={() => {}}
+                    />
+                </Show>
+            );
+        });
+        dispose = h.dispose;
+        h.connect.mockClear();
+
+        h.failConnection(new UserRejectsError());
+
+        expect(h.root.querySelector('[data-tc-wallets-modal-universal-desktop="true"]')).toBeNull();
+        // The next screen's request is left alone
+        expect(h.connect).not.toHaveBeenCalled();
     });
 
     it('offers no button when Telegram cannot take the request, and leaves it to View all', () => {

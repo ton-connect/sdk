@@ -3,7 +3,12 @@ import { render } from 'solid-js/web';
 import { ThemeProvider } from 'solid-styled-components';
 import { createI18nContext, I18nContext } from '@solid-primitives/i18n';
 import { Mock, vi } from 'vitest';
-import { ITonConnect, WalletInfoInjectable, WalletInfoRemote } from '@tonconnect/sdk';
+import {
+    ITonConnect,
+    TonConnectError,
+    WalletInfoInjectable,
+    WalletInfoRemote
+} from '@tonconnect/sdk';
 import { i18nDictionary } from 'src/app/i18n';
 import { themeState } from 'src/app/state/theme-state';
 import { ConnectorContext } from 'src/app/state/connector.context';
@@ -40,6 +45,8 @@ export type Recorders = {
     connect: Mock;
     trackWalletSelected: Mock;
     trackConnectionInitiated: Mock;
+    /** Hands an error to the connector's status listeners, as a wallet's `connect_error` does. */
+    failConnection: (error: TonConnectError) => void;
 };
 
 /**
@@ -51,7 +58,19 @@ export function mountModal(
     connectLink: string = CONNECT_LINK
 ): Recorders & { root: HTMLElement; dispose: () => void } {
     const connect = vi.fn(() => connectLink);
-    const connector = { connect, onStatusChange: () => () => {} } as unknown as ITonConnect;
+    let errorListeners: ((error: TonConnectError) => void)[] = [];
+    const onStatusChange = (
+        _: unknown,
+        onError?: (error: TonConnectError) => void
+    ): (() => void) => {
+        if (onError) {
+            errorListeners.push(onError);
+        }
+        return () => {
+            errorListeners = errorListeners.filter(listener => listener !== onError);
+        };
+    };
+    const connector = { connect, onStatusChange } as unknown as ITonConnect;
     const trackWalletSelected = vi.fn();
     const trackConnectionInitiated = vi.fn();
     const tracker = {
@@ -79,6 +98,8 @@ export function mountModal(
         connect,
         trackWalletSelected,
         trackConnectionInitiated,
+        // As the connector does, a listener removed while the error is dispatched is still called
+        failConnection: error => errorListeners.forEach(listener => listener(error)),
         dispose: () => {
             unmount();
             root.remove();

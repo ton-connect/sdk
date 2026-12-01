@@ -5,6 +5,7 @@ import {
     createSignal,
     createUniqueId,
     For,
+    onCleanup,
     Show
 } from 'solid-js';
 import { Transition } from 'solid-transition-group';
@@ -66,13 +67,36 @@ export const DesktopUniversalModal: Component<DesktopUniversalModalProps> = prop
     });
 
     setLastSelectedWalletInfo({ openMethod: 'qrcode' });
+
+    /**
+     * The first wallet to answer the request takes it, and the connector stops listening on the
+     * other bridges even when the answer is an error, such as a decline in Telegram. So an error
+     * starts a new request, and the QR code and the Telegram button work again.
+     *
+     * The error only bumps a signal: the connector still calls a listener removed while it
+     * dispatches the error, as when the modal leaves this screen for the wallet's own, and once
+     * the screen is gone nothing reads the signal.
+     */
+    const [requestRound, setRequestRound] = createSignal(0);
+    const [telegramOpened, setTelegramOpened] = createSignal(false);
+    onCleanup(
+        connector.onStatusChange(
+            () => {},
+            () => {
+                setTelegramOpened(false);
+                setRequestRound(round => round + 1);
+            }
+        )
+    );
+
     // Built as the modal renders, to show a QR — nobody has chosen to connect yet.
-    const request = createMemo(() =>
-        connector.connect(walletsBridges(), props.additionalRequest, {
+    const request = createMemo(() => {
+        requestRound();
+        return connector.connect(walletsBridges(), props.additionalRequest, {
             traceId: props.walletModalState.traceId,
             linkDisplayOnly: true
-        })
-    );
+        });
+    });
 
     /**
      * With `isCompact`, Telegram gets its own button under the QR code, as on the phone, as long as
@@ -89,7 +113,6 @@ export const DesktopUniversalModal: Component<DesktopUniversalModalProps> = prop
             null,
         null
     );
-    const [telegramOpened, setTelegramOpened] = createSignal(false);
 
     /**
      * Opens Telegram, Telegram Desktop where it is installed, on the QR code's request rather than
