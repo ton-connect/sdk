@@ -1236,7 +1236,7 @@ export class TonConnect implements ITonConnect {
         );
 
         if (!hasRequiredFeatures) {
-            this.provider?.disconnect().catch(e => logDebug(e));
+            this.dropRejectedProvider();
             this.onWalletConnectError(
                 new WalletMissingRequiredFeaturesError(
                     'Wallet does not support required features',
@@ -1260,7 +1260,7 @@ export class TonConnect implements ITonConnect {
         if (this.desiredChainId && wallet.account.chain !== this.desiredChainId) {
             const expectedChainId = this.desiredChainId;
             const actualChainId = wallet.account.chain;
-            this.provider?.disconnect().catch(e => logDebug(e));
+            this.dropRejectedProvider();
             this.onWalletConnectError(
                 new WalletWrongNetworkError('Wallet connected to a wrong network', {
                     cause: { expectedChainId, actualChainId }
@@ -1339,6 +1339,17 @@ export class TonConnect implements ITonConnect {
             options?.traceId,
             options?.restored
         );
+    }
+
+    /**
+     * Disconnects the wallet that has just been rejected on connect. The provider is detached
+     * first: the error listeners run while the disconnect is still being sent, and one of them may
+     * call `connect()` again, which would otherwise close this provider halfway through.
+     */
+    private dropRejectedProvider(): void {
+        const provider = this.provider;
+        this.provider = null;
+        provider?.disconnect().catch(e => logDebug(e));
     }
 
     private onWalletConnectError(error: TonConnectError): void {
