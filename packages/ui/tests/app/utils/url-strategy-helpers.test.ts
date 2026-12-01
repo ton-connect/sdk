@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
+import { decodeTelegramUrlParameters } from '@tonconnect/sdk';
 import {
+    carryUniversalLinkToTelegram,
     convertToTGDeepLink,
     enrichUniversalLink,
     removeParamsFromUniversalLink,
@@ -178,5 +180,31 @@ describe.each([
 ])('convertToTGDeepLink', ({ link, expected }) => {
     it('should name the app only when the link has one', () => {
         expect(convertToTGDeepLink(link)).toBe(expected);
+    });
+});
+
+describe('carryUniversalLinkToTelegram', () => {
+    // As the connector builds a multi-bridge link: `tc://` and the request after it
+    const request = 'v=2&id=abc&trace_id=t-1&r=%7B%22manifestUrl%22%3A%22https%3A%2F%2Fa.b%22%7D';
+    const startApp =
+        'tonconnect-v__2-id__abc-trace--5Fid__t--2D1-r__--7B--22manifestUrl--22--3A--22https--3A--2F--2Fa--2Eb--22--7D';
+
+    it.each([
+        // Telegram's own wallet, as the wallets list gives it
+        ['https://t.me/sendgrams', 'https://t.me/sendgrams'],
+        ['https://t.me/wallet?attach=wallet', 'https://t.me/wallet/start'],
+        ['https://t.me/wallet/start', 'https://t.me/wallet/start']
+    ])('builds the link the connector builds for the wallet at %s', (telegramLink, base) => {
+        expect(carryUniversalLinkToTelegram(`tc://?${request}`, telegramLink)).toBe(
+            `${base}?startapp=${startApp}`
+        );
+    });
+
+    it('keeps the request whole, session and trace included', () => {
+        const startApp = new URL(
+            carryUniversalLinkToTelegram(`tc://?${request}`, 'https://t.me/wallet?attach=wallet')
+        ).searchParams.get('startapp')!;
+
+        expect(decodeTelegramUrlParameters(startApp.replace(/^tonconnect-/, ''))).toBe(request);
     });
 });

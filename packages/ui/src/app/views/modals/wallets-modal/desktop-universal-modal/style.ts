@@ -1,7 +1,9 @@
 import { styled } from 'solid-styled-components';
-import { Button, H2, QRCode, Text, Image } from 'src/app/components';
+import { Button, H2, QRCode, Text, Image, TelegramConnectButton } from 'src/app/components';
 import { BorderRadiusConfig } from 'src/app/models/border-radius-config';
 import { WalletsRowToggle } from 'src/app/components/wallets-row-toggle';
+import { qrBoxMaxSize } from 'src/app/components/qr-code/style';
+import { toPx } from 'src/app/utils/css';
 
 const borders: BorderRadiusConfig = {
     m: '16px',
@@ -34,8 +36,18 @@ export const QRCodeStyled = styled(QRCode)`
 `;
 
 /**
- * With `isCompact`, the toggle under the caption that folds the wallets row away and back, in place
- * of the row's heading. Folded, it ends the screen 24px above the modal's edge.
+ * With `isCompact`, Telegram's button under the caption, as wide as the QR code's box above it. The
+ * screen is a flex column, so its margin adds to the toggle's rather than collapsing into it.
+ */
+export const TelegramButtonStyled = styled(TelegramConnectButton)`
+    max-width: ${toPx(qrBoxMaxSize)};
+    margin-bottom: 20px;
+`;
+
+/**
+ * With `isCompact`, the toggle under the caption, or under Telegram's button, that folds the
+ * wallets row away and back, in place of the row's heading. Folded, it ends the screen 24px above
+ * the modal's edge.
  */
 export const OtherWalletsToggleStyled = styled(WalletsRowToggle)`
     margin: 0 auto 8px;

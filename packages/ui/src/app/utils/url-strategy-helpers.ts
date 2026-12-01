@@ -612,6 +612,30 @@ export function enrichUniversalLink(
     return directLinkUrl.toString();
 }
 
+/**
+ * Carries a connect request over to a wallet in Telegram, as the link the connector would build
+ * for that wallet. The session stays the same, so a `tc://` link built for the bridges of the
+ * whole list, which any of its wallets can answer, can be opened in Telegram without starting
+ * another connection.
+ * @param universalLink A link the connector built, such as `tc://?v=2&id={sessionId}&r={request}`.
+ * @param telegramUniversalLink The wallet's universal link, such as `https://t.me/wallet?attach=wallet`.
+ * @returns A link like `https://t.me/wallet/start?startapp=tonconnect-v__2-id__{sessionId}-…`.
+ */
+export function carryUniversalLinkToTelegram(
+    universalLink: string,
+    telegramUniversalLink: string
+): string {
+    const linkParams = universalLink.split('?')[1] ?? '';
+    const directLinkUrl = new URL(convertToTGDirectLink(telegramUniversalLink));
+
+    directLinkUrl.searchParams.set(
+        'startapp',
+        'tonconnect-' + encodeTelegramUrlParameters(linkParams)
+    );
+
+    return directLinkUrl.toString();
+}
+
 function addQueryParameter(url: string, key: string, value: string): string {
     const parsed = new URL(url);
     parsed.searchParams.append(key, value);

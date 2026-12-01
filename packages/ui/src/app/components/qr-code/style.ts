@@ -27,8 +27,8 @@ export const picSizeDefault = 48;
 const qrPadding = 16;
 // With the copy button in the corner the margin is wide enough to hold it clear of the code
 const qrPaddingWithCopy = 40;
-// In dialogs the box stops a little wider than the default code, with room for the copy button
-const qrBoxMaxSize = qrNormalSize + qrPaddingWithCopy * 2;
+/** In dialogs the box stops a little wider than the default code, with room for the copy button. */
+export const qrBoxMaxSize = qrNormalSize + qrPaddingWithCopy * 2;
 // On phones the code is a little smaller than the default, centred in the sheet
 const qrSheetBoxSize = 272;
 

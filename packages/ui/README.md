@@ -979,7 +979,7 @@ tonConnectUI.uiOptions = {
 ```
 
 #### Fold the wallets row away
-Set `isCompact` to fold the wallets row of the wallets screen away behind an "Other wallets" button, which shows the icons of the first wallets of the row and unfolds it in place of the row heading. On mobile the row folds under the "Connect Telegram" button (and the Gram Wallet button, with `withSecondaryButton`), in place of the "Or choose another app:" heading; when neither button is shown, or no wallet is left for the row, the row is always shown. On desktop it folds under the QR code, in place of the "Available wallets" heading. The row starts folded each time the modal opens. Default is `false`.
+Set `isCompact` to fold the wallets row of the wallets screen away behind an "Other wallets" button, which shows the icons of the first wallets of the row and unfolds it in place of the row heading. On mobile the row folds under the "Connect Telegram" button (and the Gram Wallet button, with `withSecondaryButton`), in place of the "Or choose another app:" heading; when neither button is shown, or no wallet is left for the row, the row is always shown. On desktop it folds under the QR code, in place of the "Available wallets" heading, and Telegram, when it supports the request, leaves the row for a "Connect Telegram" button above the toggle, as on mobile. That button opens Telegram (Telegram Desktop, where it is installed) right away, on the QR code's request, so no second QR screen follows and the QR code keeps working. The row starts folded each time the modal opens. Default is `false`.
 
 ```ts
 tonConnectUI.uiOptions = {
