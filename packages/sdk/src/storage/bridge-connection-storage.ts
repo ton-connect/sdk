@@ -64,6 +64,24 @@ export class BridgeConnectionStorage {
         return this.storage.removeItem(this.storeKey);
     }
 
+    /**
+     * Removes the stored connection only while it is the HTTP connection of `sessionId`, pending
+     * or established, so that a session being torn down leaves alone a connection started since.
+     */
+    public async removeHttpConnection(sessionId: string): Promise<void> {
+        const connection = await this.getConnection();
+        if (connection?.type !== 'http') {
+            return;
+        }
+
+        const storedSessionId = isPendingConnectionHttp(connection)
+            ? connection.sessionCrypto.sessionId
+            : connection.session.sessionCrypto.sessionId;
+        if (storedSessionId === sessionId) {
+            await this.removeConnection();
+        }
+    }
+
     public async getConnection(): Promise<BridgeConnection | null> {
         try {
             const stored = await this.storage.getItem(this.storeKey);

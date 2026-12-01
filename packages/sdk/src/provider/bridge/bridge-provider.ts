@@ -338,40 +338,40 @@ export class BridgeProvider implements HTTPProvider {
         }
         options.traceId ??= UUIDv7();
 
+        // Read once: the connection may be closed while the request id is being read, and the
+        // request still belongs to the session it was made in.
+        const session = this.session;
+        const gateway = this.gateway;
+
         return new Promise(async (resolve, reject) => {
-            if (!this.gateway || !this.session || !('walletPublicKey' in this.session)) {
-                throw new TonConnectError('Trying to send bridge request without session');
-            }
-
-            const id = (await this.connectionStorage.getNextRpcRequestId()).toString();
-            await this.connectionStorage.increaseNextRpcRequestId();
-
-            logDebug('Send http-bridge request:', { ...request, id });
-
-            const encodedRequest = this.session!.sessionCrypto.encrypt(
-                JSON.stringify({ ...request, id }),
-                hexToByteArray(this.session.walletPublicKey)
-            );
-
             try {
+                if (!gateway || !session || !('walletPublicKey' in session)) {
+                    throw new TonConnectError('Trying to send bridge request without session');
+                }
+
+                const id = (await this.connectionStorage.getNextRpcRequestId()).toString();
+                await this.connectionStorage.increaseNextRpcRequestId();
+
+                logDebug('Send http-bridge request:', { ...request, id });
+
+                const encodedRequest = session.sessionCrypto.encrypt(
+                    JSON.stringify({ ...request, id }),
+                    hexToByteArray(session.walletPublicKey)
+                );
+
                 this.analytics?.emitBridgeClientMessageSent({
-                    bridge_url: this.gateway.bridgeUrl,
-                    client_id: this.session.sessionCrypto.sessionId,
-                    wallet_id: this.session.walletPublicKey,
+                    bridge_url: gateway.bridgeUrl,
+                    client_id: session.sessionCrypto.sessionId,
+                    wallet_id: session.walletPublicKey,
                     message_id: id,
                     request_type: request.method,
                     trace_id: options.traceId
                 });
-                await this.gateway.send(
-                    encodedRequest,
-                    this.session.walletPublicKey,
-                    request.method,
-                    {
-                        attempts: options?.attempts,
-                        signal: options?.signal,
-                        traceId: options.traceId
-                    }
-                );
+                await gateway.send(encodedRequest, session.walletPublicKey, request.method, {
+                    attempts: options?.attempts,
+                    signal: options?.signal,
+                    traceId: options.traceId
+                });
                 options?.onRequestSent?.();
                 this.pendingRequests.set(id.toString(), resolve);
             } catch (e) {
@@ -389,13 +389,14 @@ export class BridgeProvider implements HTTPProvider {
 
     public async disconnect(options?: OptionalTraceable<{ signal?: AbortSignal }>): Promise<void> {
         const traceId = options?.traceId ?? UUIDv7();
+        const sessionId = this.session?.sessionCrypto.sessionId;
         return new Promise(async resolve => {
             let called = false;
             let timeoutId: ReturnType<typeof setTimeout> | null = null;
             const onRequestSent = (): void => {
                 if (!called) {
                     called = true;
-                    this.removeBridgeAndSession().then(resolve);
+                    this.removeBridgeAndSession(sessionId).then(resolve);
                 }
             };
 
@@ -420,7 +421,7 @@ export class BridgeProvider implements HTTPProvider {
                 logDebug('Disconnect error:', e);
 
                 if (!called) {
-                    this.removeBridgeAndSession().then(resolve);
+                    this.removeBridgeAndSession(sessionId).then(resolve);
                 }
             } finally {
                 if (timeoutId) {
@@ -588,9 +589,19 @@ export class BridgeProvider implements HTTPProvider {
         });
     }
 
-    private async removeBridgeAndSession(): Promise<void> {
+    /**
+     * Closes the connection and removes its stored record. Only the record of `sessionId` is
+     * removed, so a connection that has replaced this one in the storage stays there.
+     */
+    private async removeBridgeAndSession(
+        sessionId = this.session?.sessionCrypto.sessionId
+    ): Promise<void> {
         this.closeConnection();
-        await this.connectionStorage.removeConnection();
+        if (sessionId) {
+            await this.connectionStorage.removeHttpConnection(sessionId);
+        } else {
+            await this.connectionStorage.removeConnection();
+        }
     }
 
     private async openGateways(
