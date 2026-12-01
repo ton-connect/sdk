@@ -11,7 +11,7 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 list="$out/release.txt"
 
-field() { node -p "require('./packages/$1/package.json').$2"; }
+field() { node -p 'require(process.argv[1])[process.argv[2]]' "$PWD/packages/$1/package.json" "$2"; }
 
 pack() {
     mkdir -p "$out"
@@ -51,11 +51,18 @@ publish() {
         exit 0
     fi
 
+    # The list comes from the job that ran dependency code, so every field is checked before use.
     while read -r dir name version tgz; do
-        [[ "$name" == "$(field "$dir" name)" && "$version" == "$(field "$dir" version)" ]] || {
-            echo "::error::$tgz does not match packages/$dir/package.json"
+        [[ " ${PACKAGES[*]} " == *" $dir "* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+            [[ "$tgz" =~ ^[a-z0-9.-]+\.tgz$ && -f "$out/$tgz" ]] &&
+            [[ "$name" == "$(field "$dir" name)" && "$version" == "$(field "$dir" version)" ]] &&
+            [[ "$(tar -xOzf "$out/$tgz" package/package.json | node -e 'const j=JSON.parse(require("fs").readFileSync(0));console.log(j.name+"@"+j.version)')" == "$name@$version" ]] || {
+            echo "::error::release list entry does not match the repository: $dir $name $version $tgz"
             exit 1
         }
+    done <"$list"
+
+    while read -r dir name version tgz; do
         tag="$name@$version"
         if npm view "$name@$version" version >/dev/null 2>&1; then
             echo "$tag is already published"
