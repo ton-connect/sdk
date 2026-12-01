@@ -11,6 +11,9 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 list="$out/release.txt"
 
+stray_entries() { tar -tzf "$1" | grep -v '^package/' || true; }
+tagged_commit() { git ls-remote origin "refs/tags/$1^{}" | cut -f1; }
+
 field() { node -p 'require(process.argv[1])[process.argv[2]]' "$PWD/packages/$1/package.json" "$2"; }
 
 pack() {
@@ -56,24 +59,35 @@ publish() {
         [[ " ${PACKAGES[*]} " == *" $dir "* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
             [[ "$tgz" =~ ^[a-z0-9.-]+\.tgz$ && -f "$out/$tgz" ]] &&
             [[ "$name" == "$(field "$dir" name)" && "$version" == "$(field "$dir" version)" ]] &&
+            [[ -z "$(stray_entries "$out/$tgz")" ]] &&
             [[ "$(tar -xOzf "$out/$tgz" package/package.json | node -e 'const j=JSON.parse(require("fs").readFileSync(0));console.log(j.name+"@"+j.version)')" == "$name@$version" ]] || {
             echo "::error::release list entry does not match the repository: $dir $name $version $tgz"
             exit 1
         }
+        # A version or tag that already exists must come from this very commit, or latest would
+        # move to something this run did not build.
+        tagged=$(tagged_commit "$name@$version")
+        if [[ -n "$tagged" && "$tagged" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::tag $name@$version already points to $tagged, not to this commit"
+            exit 1
+        fi
+        if npm view "$name@$version" version >/dev/null 2>&1 && [[ -z "$tagged" ]]; then
+            echo "::error::$name@$version is on npm without a git tag, so it was not published by this workflow"
+            exit 1
+        fi
     done <"$list"
 
     while read -r dir name version tgz; do
         tag="$name@$version"
         if npm view "$name@$version" version >/dev/null 2>&1; then
-            echo "$tag is already published"
-            if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
-                echo "::warning::$tag was published by an earlier run but has no git tag, tag its commit by hand"
-            fi
+            echo "$tag is already published from this commit"
             continue
         fi
-        npm publish "$out/$tgz" --tag next --access public --provenance
-        git tag -a "$tag" -m "$tag"
-        git push origin "refs/tags/$tag"
+        npm publish "$out/$tgz" --tag next --access public --provenance --ignore-scripts
+        if [[ -z "$(tagged_commit "$tag")" ]]; then
+            git tag -a "$tag" -m "$tag"
+            git push origin "refs/tags/$tag"
+        fi
     done <"$list"
 
     # The packument lists a new version minutes before its tarball and the CDN copies answer;
@@ -88,7 +102,7 @@ publish() {
         echo "$url is served"
         if [[ "$dir" == ui ]]; then
             cdn="https://cdn.jsdelivr.net/npm/$name@$version/dist/tonconnect-ui.min.js"
-            until [[ "$(curl -sf -r 0-199 "$cdn" || true)" == '!function'* ]]; do
+            until [[ "$(curl -s -o /dev/null -w '%{http_code} %{size_download}' "$cdn")" =~ ^200\ [0-9]{5,}$ ]]; do
                 (( SECONDS < deadline )) || { echo "::error::$cdn is not served yet, latest was not moved"; exit 1; }
                 curl -s "https://purge.jsdelivr.net/npm/$name@$version/dist/tonconnect-ui.min.js" >/dev/null || true
                 sleep 15
