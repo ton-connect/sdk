@@ -55,7 +55,10 @@ export interface UIPreferences {
      * shows the icons of the row's first wallets and unfolds it in place of the row heading.
      * On mobile the row folds under the "Connect Telegram" button (and the Gram Wallet button with
      * `withSecondaryButton`), and only when one of those buttons is shown and the row has a wallet
-     * to show; otherwise the row is always shown. On desktop it folds under the QR code.
+     * to show; otherwise the row is always shown. On desktop it folds under the QR code, and
+     * Telegram, when it supports the request, leaves the row for a "Connect Telegram" button above
+     * the toggle, as on mobile. That button opens Telegram right away, on the QR code's request,
+     * which the QR code can still answer.
      *
      * @default false
      */
