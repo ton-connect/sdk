@@ -9,7 +9,13 @@ import {
 import { redirectToTelegram } from 'src/app/utils/url-strategy-helpers';
 import { appState, setAppState } from 'src/app/state/app.state';
 import { createSignal, Show } from 'solid-js';
-import { UserRejectsError } from '@tonconnect/sdk';
+import {
+    ConnectEventSuccess,
+    TonConnectError,
+    UserRejectsError,
+    WalletMissingRequiredFeaturesError,
+    WalletWrongNetworkError
+} from '@tonconnect/sdk';
 import { WalletsModal } from 'src/app/views/modals/wallets-modal/wallets-modal';
 import { TonConnectUiContext } from 'src/app/state/ton-connect-ui.context';
 import { updateIsMobile } from 'src/app/hooks/isMobile';
@@ -325,6 +331,42 @@ describe('views/desktop-universal-modal: Telegram button', () => {
             expect.objectContaining({ forceRedirect: false })
         ]);
     });
+
+    it.each<[string, TonConnectError]>([
+        [
+            'the wrong network',
+            new WalletWrongNetworkError('Wallet connected to a wrong network', {
+                cause: { expectedChainId: '-3', actualChainId: '-239' }
+            })
+        ],
+        [
+            'missing features',
+            new WalletMissingRequiredFeaturesError('Wallet does not support required features', {
+                cause: { connectEvent: {} as ConnectEventSuccess['payload'] }
+            })
+        ]
+    ])(
+        'keeps the request for a wallet connected with %s, which the connector is still disconnecting',
+        (_, error) => {
+            setAppState({ isCompact: true });
+            const h = mountModal(() => (
+                <DesktopUniversalModal
+                    walletsList={[telegram!, tonkeeper!]}
+                    additionalRequest={{}}
+                    walletModalState={OPENED}
+                    onSelect={() => {}}
+                    onSelectAllWallets={() => {}}
+                />
+            ));
+            dispose = h.dispose;
+            h.connect.mockClear();
+
+            h.failConnection(error);
+
+            // A new request would close the session the connector is disconnecting
+            expect(h.connect).not.toHaveBeenCalled();
+        }
+    );
 
     it('starts no request once the modal has left the screen over the error', () => {
         setAppState({ isCompact: true });

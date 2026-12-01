@@ -19,7 +19,12 @@ import {
     WalletsContainerStyled,
     WalletsRowStyled
 } from './style';
-import { ConnectAdditionalRequest, WalletInfoRemote } from '@tonconnect/sdk';
+import {
+    ConnectAdditionalRequest,
+    WalletInfoRemote,
+    WalletMissingRequiredFeaturesError,
+    WalletWrongNetworkError
+} from '@tonconnect/sdk';
 import { appState } from 'src/app/state/app.state';
 import { setLastSelectedWalletInfo, setLastVisibleWalletsInfo } from 'src/app/state/modals-state';
 import { FourWalletsItem, H1, TelegramIcon, WalletLabeledItem } from 'src/app/components';
@@ -71,7 +76,12 @@ export const DesktopUniversalModal: Component<DesktopUniversalModalProps> = prop
     /**
      * The first wallet to answer the request takes it, and the connector stops listening on the
      * other bridges even when the answer is an error, such as a decline in Telegram. So an error
-     * starts a new request, and the QR code and the Telegram button work again.
+     * the wallet answers with starts a new request, and the QR code and the Telegram button work
+     * again.
+     *
+     * A wallet that connected on the wrong network, or without the required features, is not one:
+     * the connector reports it while it is still disconnecting that wallet's session, which a new
+     * request would close from under it. Those keep the request, as they do for a scanned wallet.
      *
      * The error only bumps a signal: the connector still calls a listener removed while it
      * dispatches the error, as when the modal leaves this screen for the wallet's own, and once
@@ -82,7 +92,13 @@ export const DesktopUniversalModal: Component<DesktopUniversalModalProps> = prop
     onCleanup(
         connector.onStatusChange(
             () => {},
-            () => {
+            error => {
+                if (
+                    error instanceof WalletWrongNetworkError ||
+                    error instanceof WalletMissingRequiredFeaturesError
+                ) {
+                    return;
+                }
                 setTelegramOpened(false);
                 setRequestRound(round => round + 1);
             }
