@@ -83,6 +83,17 @@ export class BridgeConnectionStorage {
         });
     }
 
+    // Writes back a record read earlier only while it is still the stored one.
+    private async replaceHttpConnection(connection: BridgeConnectionHttp): Promise<void> {
+        return this.exclusive(async () => {
+            const stored = await this.storage.getItem(this.storeKey);
+            const sessionId = connection.session.sessionCrypto.sessionId;
+            if (stored && this.storedHttpSessionId(stored) === sessionId) {
+                await this.writeConnection(connection);
+            }
+        });
+    }
+
     private storedHttpSessionId(stored: string): string | null {
         try {
             const connection: BridgeConnectionRaw = JSON.parse(stored);
@@ -134,7 +145,7 @@ export class BridgeConnectionStorage {
             }
 
             if (isExpiredPendingConnectionHttpRaw(connection)) {
-                await this.removeConnection();
+                await this.removeHttpConnection(connection.sessionCrypto.publicKey);
                 return null;
             }
 
@@ -237,7 +248,7 @@ export class BridgeConnectionStorage {
         const connection = await this.getConnection();
         if (connection && connection.type === 'http' && !isPendingConnectionHttp(connection)) {
             connection.lastWalletEventId = id;
-            return this.storeConnection(connection);
+            return this.replaceHttpConnection(connection);
         }
     }
 
@@ -255,7 +266,9 @@ export class BridgeConnectionStorage {
         if (connection && 'nextRpcRequestId' in connection) {
             const lastId = connection.nextRpcRequestId || 0;
             connection.nextRpcRequestId = lastId + 1;
-            return this.storeConnection(connection);
+            return connection.type === 'http'
+                ? this.replaceHttpConnection(connection)
+                : this.storeConnection(connection);
         }
     }
 
@@ -320,7 +333,7 @@ export class BridgeConnectionStorage {
                 }
             } satisfies BridgeConnectionHttp;
 
-            await this.storeConnection(actualizedConnection);
+            await this.replaceHttpConnection(actualizedConnection);
 
             return actualizedConnection;
         } catch (error) {

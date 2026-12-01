@@ -433,4 +433,42 @@ describe('BridgeConnectionStorage removing the record of a closed session', () =
         );
         expect(stored.sessionCrypto.publicKey).toBe(newer.sessionId);
     });
+
+    it('does not write a closed session back over a record stored while it was read', async () => {
+        const storage = new SlowReadStorage();
+        const connectionStorage = new BridgeConnectionStorage(
+            storage,
+            new WalletsListManager({ walletsListSource: WALLETS_LIST_SOURCE })
+        );
+        const closed = new SessionCrypto();
+        const newer = new SessionCrypto();
+        storage.release = () => {};
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectEvent: connectEvent(1, { network: '-239', maxMessages: 4 }),
+            session: {
+                sessionCrypto: closed,
+                walletPublicKey: new SessionCrypto().sessionId,
+                bridgeUrl: bridges[0]!.bridgeUrl
+            },
+            lastWalletEventId: 1,
+            nextRpcRequestId: 0
+        });
+        storage.release = null;
+
+        const increase = connectionStorage.increaseNextRpcRequestId();
+        await vi.waitFor(() => expect(storage.release).not.toBeNull());
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectionSource: bridges,
+            sessionCrypto: newer
+        });
+        storage.release!();
+        await increase;
+
+        const stored = JSON.parse(
+            (await storage.getItem('ton-connect-storage_bridge-connection'))!
+        );
+        expect(stored.sessionCrypto?.publicKey).toBe(newer.sessionId);
+    });
 });
