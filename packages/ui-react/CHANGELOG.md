@@ -1,5 +1,11 @@
 # Changelog @tonconnect/ui-react
 
+## 6.1.2
+
+### Patch Changes
+
+- @tonconnect/ui@6.2.1
+
 ## 6.1.1
 
 ### Patch Changes

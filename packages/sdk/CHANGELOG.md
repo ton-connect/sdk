@@ -1,5 +1,14 @@
 # Changelog @tonconnect/sdk
 
+## 5.1.2
+
+### Patch Changes
+
+- 7f9bcf6: Tearing down a rejected or closed session no longer removes the stored request of a
+  connection started since. A disconnect made after the session was already closed leaves the
+  storage alone, and a request stored while the old record is being checked is no longer removed or
+  overwritten by it, so the newer request is still resumed after a page reload.
+
 ## 5.1.1
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # Changelog @tonconnect/ui
 
+## 6.2.1
+
+### Patch Changes
+
+- Updated dependencies [7f9bcf6]
+    - @tonconnect/sdk@5.1.2
+
 ## 6.2.0
 
 ### Minor Changes
