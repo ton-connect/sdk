@@ -4,6 +4,8 @@ import { TonConnect } from '@tonconnect/sdk';
 
 import { TonConnectUI } from 'src/ton-connect-ui';
 import { appState, setAppState } from 'src/app/state/app.state';
+import { themeState } from 'src/app/state/theme-state';
+import { THEME } from 'src/models/THEME';
 import { UIPreferences } from 'src/models/ui-preferences';
 
 function createUI(uiPreferences?: UIPreferences): TonConnectUI {
@@ -69,3 +71,47 @@ describe.each(['withSecondaryButton', 'isCompact'] as const)(
         });
     }
 );
+
+it('follows OS theme changes only while the UI theme is SYSTEM', () => {
+    let prefersDark = false;
+    const darkQueries: EventTarget[] = [];
+    const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(media => {
+        const isDarkQuery = media === '(prefers-color-scheme: dark)';
+        const query = Object.assign(new EventTarget(), {
+            media,
+            matches: isDarkQuery ? prefersDark : !prefersDark
+        }) as MediaQueryList;
+
+        if (isDarkQuery) {
+            darkQueries.push(query);
+        }
+
+        return query;
+    });
+
+    function changeSystemTheme(dark: boolean): void {
+        prefersDark = dark;
+        for (const query of darkQueries) {
+            query.dispatchEvent(Object.assign(new Event('change'), { matches: dark }));
+        }
+    }
+
+    try {
+        const ui = createUI({ theme: 'SYSTEM' });
+        expect(themeState.theme).toBe(THEME.LIGHT);
+
+        changeSystemTheme(true);
+        expect(themeState.theme).toBe(THEME.DARK);
+
+        ui.uiOptions = { uiPreferences: { theme: THEME.DARK } };
+        changeSystemTheme(false);
+        expect(themeState.theme, 'fixed theme ignores OS changes').toBe(THEME.DARK);
+
+        ui.uiOptions = { uiPreferences: { theme: 'SYSTEM' } };
+        expect(themeState.theme).toBe(THEME.LIGHT);
+        changeSystemTheme(true);
+        expect(themeState.theme).toBe(THEME.DARK);
+    } finally {
+        matchMedia.mockRestore();
+    }
+});
