@@ -370,4 +370,105 @@ describe('BridgeProvider closed while it sends a request', () => {
         ]);
         expect(await connectionStorage.getConnection()).toBeNull();
     });
+
+    it('keeps the stored request of another connection when disconnecting without a session', async () => {
+        const newer = new SessionCrypto();
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectionSource: bridges,
+            sessionCrypto: newer
+        });
+
+        await provider.disconnect();
+
+        const stored = await connectionStorage.getConnection();
+        expect(
+            stored?.type === 'http' && 'sessionCrypto' in stored && stored.sessionCrypto.sessionId
+        ).toBe(newer.sessionId);
+    });
+});
+
+describe('BridgeConnectionStorage removing the record of a closed session', () => {
+    class SlowReadStorage extends MemoryStorage {
+        release: (() => void) | null = null;
+
+        override async getItem(key: string): Promise<string | null> {
+            const value = await super.getItem(key);
+            if (this.release === null) {
+                await new Promise<void>(resolve => (this.release = resolve));
+            }
+            return value;
+        }
+    }
+
+    it('keeps a record stored while it checks whose record is there', async () => {
+        const storage = new SlowReadStorage();
+        const connectionStorage = new BridgeConnectionStorage(
+            storage,
+            new WalletsListManager({ walletsListSource: WALLETS_LIST_SOURCE })
+        );
+        const closed = new SessionCrypto();
+        const newer = new SessionCrypto();
+        storage.release = () => {};
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectionSource: bridges,
+            sessionCrypto: closed
+        });
+        storage.release = null;
+
+        const removal = connectionStorage.removeHttpConnection(closed.sessionId);
+        const store = connectionStorage.storeConnection({
+            type: 'http',
+            connectionSource: bridges,
+            sessionCrypto: newer
+        });
+        await vi.waitFor(() => expect(storage.release).not.toBeNull());
+        await flush();
+        storage.release!();
+        await Promise.all([removal, store]);
+
+        const stored = JSON.parse(
+            (await storage.getItem('ton-connect-storage_bridge-connection'))!
+        );
+        expect(stored.sessionCrypto.publicKey).toBe(newer.sessionId);
+    });
+
+    it('does not write a closed session back over a record stored while it was read', async () => {
+        const storage = new SlowReadStorage();
+        const connectionStorage = new BridgeConnectionStorage(
+            storage,
+            new WalletsListManager({ walletsListSource: WALLETS_LIST_SOURCE })
+        );
+        const closed = new SessionCrypto();
+        const newer = new SessionCrypto();
+        storage.release = () => {};
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectEvent: connectEvent(1, { network: '-239', maxMessages: 4 }),
+            session: {
+                sessionCrypto: closed,
+                walletPublicKey: new SessionCrypto().sessionId,
+                bridgeUrl: bridges[0]!.bridgeUrl
+            },
+            lastWalletEventId: 1,
+            nextRpcRequestId: 0
+        });
+        storage.release = null;
+
+        const increase = connectionStorage.increaseNextRpcRequestId();
+        await vi.waitFor(() => expect(storage.release).not.toBeNull());
+        await connectionStorage.storeConnection({
+            type: 'http',
+            connectionSource: bridges,
+            sessionCrypto: newer
+        });
+        storage.release!();
+        await increase;
+
+        const stored = JSON.parse(
+            (await storage.getItem('ton-connect-storage_bridge-connection'))!
+        );
+        expect(stored.sessionCrypto?.publicKey).toBe(newer.sessionId);
+    });
 });

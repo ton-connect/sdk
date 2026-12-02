@@ -22,12 +22,18 @@ import { WalletsListManager } from 'src/wallets-list-manager';
 export class BridgeConnectionStorage {
     private readonly storeKey = 'ton-connect-storage_bridge-connection';
 
+    private writes: Promise<unknown> = Promise.resolve();
+
     constructor(
         public readonly storage: IStorage,
         private readonly walletsListManager: WalletsListManager
     ) {}
 
     public async storeConnection(connection: BridgeConnection): Promise<void> {
+        return this.exclusive(() => this.writeConnection(connection));
+    }
+
+    private async writeConnection(connection: BridgeConnection): Promise<void> {
         if (connection.type === 'injected' || connection.type === 'wallet-connect') {
             return this.storage.setItem(this.storeKey, JSON.stringify(connection));
         }
@@ -61,7 +67,7 @@ export class BridgeConnectionStorage {
     }
 
     public async removeConnection(): Promise<void> {
-        return this.storage.removeItem(this.storeKey);
+        return this.exclusive(() => this.storage.removeItem(this.storeKey));
     }
 
     /**
@@ -69,17 +75,44 @@ export class BridgeConnectionStorage {
      * or established, so that a session being torn down leaves alone a connection started since.
      */
     public async removeHttpConnection(sessionId: string): Promise<void> {
-        const connection = await this.getConnection();
-        if (connection?.type !== 'http') {
-            return;
-        }
+        return this.exclusive(async () => {
+            const stored = await this.storage.getItem(this.storeKey);
+            if (stored && this.storedHttpSessionId(stored) === sessionId) {
+                await this.storage.removeItem(this.storeKey);
+            }
+        });
+    }
 
-        const storedSessionId = isPendingConnectionHttp(connection)
-            ? connection.sessionCrypto.sessionId
-            : connection.session.sessionCrypto.sessionId;
-        if (storedSessionId === sessionId) {
-            await this.removeConnection();
+    // Writes back a record read earlier only while it is still the stored one.
+    private async replaceHttpConnection(connection: BridgeConnectionHttp): Promise<void> {
+        return this.exclusive(async () => {
+            const stored = await this.storage.getItem(this.storeKey);
+            const sessionId = connection.session.sessionCrypto.sessionId;
+            if (stored && this.storedHttpSessionId(stored) === sessionId) {
+                await this.writeConnection(connection);
+            }
+        });
+    }
+
+    private storedHttpSessionId(stored: string): string | null {
+        try {
+            const connection: BridgeConnectionRaw = JSON.parse(stored);
+            if (connection.type !== 'http') {
+                return null;
+            }
+            return isPendingConnectionHttpRaw(connection)
+                ? connection.sessionCrypto.publicKey
+                : connection.session.sessionKeyPair.publicKey;
+        } catch {
+            return null;
         }
+    }
+
+    // Queues writes, so none lands between the ownership check and removal in removeHttpConnection.
+    private exclusive<T>(operation: () => Promise<T>): Promise<T> {
+        const result = this.writes.then(operation);
+        this.writes = result.catch(() => undefined);
+        return result;
     }
 
     public async getConnection(): Promise<BridgeConnection | null> {
@@ -112,7 +145,7 @@ export class BridgeConnectionStorage {
             }
 
             if (isExpiredPendingConnectionHttpRaw(connection)) {
-                await this.removeConnection();
+                await this.removeHttpConnection(connection.sessionCrypto.publicKey);
                 return null;
             }
 
@@ -215,7 +248,7 @@ export class BridgeConnectionStorage {
         const connection = await this.getConnection();
         if (connection && connection.type === 'http' && !isPendingConnectionHttp(connection)) {
             connection.lastWalletEventId = id;
-            return this.storeConnection(connection);
+            return this.replaceHttpConnection(connection);
         }
     }
 
@@ -233,7 +266,9 @@ export class BridgeConnectionStorage {
         if (connection && 'nextRpcRequestId' in connection) {
             const lastId = connection.nextRpcRequestId || 0;
             connection.nextRpcRequestId = lastId + 1;
-            return this.storeConnection(connection);
+            return connection.type === 'http'
+                ? this.replaceHttpConnection(connection)
+                : this.storeConnection(connection);
         }
     }
 
@@ -298,7 +333,7 @@ export class BridgeConnectionStorage {
                 }
             } satisfies BridgeConnectionHttp;
 
-            await this.storeConnection(actualizedConnection);
+            await this.replaceHttpConnection(actualizedConnection);
 
             return actualizedConnection;
         } catch (error) {

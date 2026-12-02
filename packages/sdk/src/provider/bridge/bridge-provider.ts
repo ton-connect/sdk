@@ -597,10 +597,9 @@ export class BridgeProvider implements HTTPProvider {
         sessionId = this.session?.sessionCrypto.sessionId
     ): Promise<void> {
         this.closeConnection();
+        // Without a session nothing in the storage is ours: the record there belongs to a newer connection.
         if (sessionId) {
             await this.connectionStorage.removeHttpConnection(sessionId);
-        } else {
-            await this.connectionStorage.removeConnection();
         }
     }
 
