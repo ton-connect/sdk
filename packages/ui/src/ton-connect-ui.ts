@@ -234,7 +234,12 @@ export class TonConnectUI {
     public set uiOptions(options: TonConnectUiOptions) {
         this.checkButtonRootExist(options.buttonRootId);
 
-        this.actionsConfiguration = options.actionsConfiguration;
+        if ('actionsConfiguration' in options) {
+            const actionOptions = options.actionsConfiguration;
+            this.actionsConfiguration = actionOptions
+                ? mergeOptions(actionOptions, this.actionsConfiguration ?? {})
+                : undefined;
+        }
 
         if ('walletsRequiredFeatures' in options) {
             this._walletsRequiredFeatures = options.walletsRequiredFeatures;
