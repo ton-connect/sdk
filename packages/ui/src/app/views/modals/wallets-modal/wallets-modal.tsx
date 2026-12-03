@@ -59,7 +59,7 @@ export const WalletsModal: Component = () => {
             rankTieDraws = [];
             refetchWallets();
         } else {
-            setSelectedWalletInfo(null);
+            clearSelectedWalletInfo();
             setSelectedTab('universal');
             setIsWalletsRowUnfolded(false);
         }
