@@ -13,6 +13,7 @@ list="$out/release.txt"
 
 stray_entries() { tar -tzf "$1" | grep -v '^package/' || true; }
 tagged_commit() { git ls-remote origin "refs/tags/$1^{}" | cut -f1; }
+integrity() { node -p '"sha512-"+require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("base64")' "$1"; }
 
 field() { node -p 'require(process.argv[1])[process.argv[2]]' "$PWD/packages/$1/package.json" "$2"; }
 
@@ -75,6 +76,12 @@ publish() {
             echo "::error::$name@$version is on npm without a git tag, so it was not published by this workflow"
             exit 1
         fi
+        # latest is about to move to the bytes on npm, so they must be the bytes the gate approved.
+        published=$(npm view "$name@$version" dist.integrity 2>/dev/null || true)
+        if [[ -n "$published" && "$published" != "$(integrity "$out/$tgz")" ]]; then
+            echo "::error::$name@$version is on npm with other bytes than this run built, re-run the failed job of the run that published it"
+            exit 1
+        fi
     done <"$list"
 
     # The release gate approves a digest of the tarballs it read from its own copy of the artifact.
@@ -84,7 +91,7 @@ publish() {
     done <"$list" | sha256sum | cut -d' ' -f1)
     if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
         --jq '.[] | select(.user.login == "tonconnect-release-gate[bot]" and .state == "approved") | .comment' |
-        grep -qxF "Approved with the release passkey, manifest $digest"; then
+        grep -qxF "Approved with the release passkey, attempt $GITHUB_RUN_ATTEMPT, manifest $digest"; then
         echo "::error::the release gate did not approve these tarballs (manifest $digest)"
         exit 1
     fi
