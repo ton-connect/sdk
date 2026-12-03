@@ -74,9 +74,9 @@ export function getSystemTheme(): THEME {
 export function subscribeToThemeChange(callback: (theme: THEME) => void): () => void {
     const handler = (event: MediaQueryListEvent): void =>
         callback(event.matches ? THEME.DARK : THEME.LIGHT);
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', handler);
-    return () =>
-        window.matchMedia('(prefers-color-scheme: dark)').removeEventListener('change', handler);
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    mediaQuery.addEventListener('change', handler);
+    return () => mediaQuery.removeEventListener('change', handler);
 }
 
 export function disableScroll(): void {
