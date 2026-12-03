@@ -77,6 +77,18 @@ publish() {
         fi
     done <"$list"
 
+    # The release gate approves a digest of the tarballs it read from its own copy of the artifact.
+    # Publishing only what this copy hashes to keeps the approval about these very bytes.
+    digest=$(while read -r dir name version tgz; do
+        printf '%s %s %s\n' "$name" "$version" "$(sha256sum "$out/$tgz" | cut -d' ' -f1)"
+    done <"$list" | sha256sum | cut -d' ' -f1)
+    if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+        --jq '.[] | select(.user.login == "tonconnect-release-gate[bot]" and .state == "approved") | .comment' |
+        grep -qxF "Approved with the release passkey, manifest $digest"; then
+        echo "::error::the release gate did not approve these tarballs (manifest $digest)"
+        exit 1
+    fi
+
     while read -r dir name version tgz; do
         tag="$name@$version"
         if npm view "$name@$version" version >/dev/null 2>&1; then
