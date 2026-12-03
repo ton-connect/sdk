@@ -131,6 +131,13 @@ publish() {
     done <"$list"
 
     while read -r dir name version tgz; do
+        if [[ "$(npm view "$name@$version" dist.integrity)" != "$(integrity "$out/$tgz")" ]]; then
+            echo "::error::$name@$version on npm is not the tarball the gate approved, latest was not moved"
+            exit 1
+        fi
+    done <"$list"
+
+    while read -r dir name version tgz; do
         npm dist-tag add "$name@$version" latest
         echo "$name: $(npm view "$name" dist-tags --json | tr -d '\n ')"
     done <"$list"
