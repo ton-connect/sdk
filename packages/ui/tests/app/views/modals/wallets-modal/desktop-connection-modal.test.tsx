@@ -104,7 +104,31 @@ describe('views/desktop-connection-modal: mount', () => {
         expect(h.trackWalletSelected.mock.calls).toEqual([
             ['tonkeeper-pro', 'connection-modal', 'manual', 'trace-1', 'desktop']
         ]);
+        expect(h.connect).toHaveBeenCalledTimes(1);
         expect(redirectToWallet).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(redirectToWallet).mock.calls[0]![0]).toBe(CONNECT_LINK);
+    });
+
+    it('allows retry when the first desktop link could not be generated', () => {
+        const wallet = remoteWallet('desktop-wallet', ['macos']);
+        const h = mountModal(
+            () => (
+                <DesktopConnectionModal
+                    wallet={wallet}
+                    walletsModalState={OPENED}
+                    selectionSource="manual"
+                    onBackClick={() => {}}
+                />
+            ),
+            ''
+        );
+        dispose = h.dispose;
+
+        expect(redirectToWallet).not.toHaveBeenCalled();
+        expect(h.trackConnectionInitiated).not.toHaveBeenCalled();
+        h.connect.mockReturnValueOnce(CONNECT_LINK);
+        clickButton(h.root, 'Retry');
+        expect(vi.mocked(redirectToWallet).mock.calls[0]![0]).toBe(CONNECT_LINK);
     });
 
     it('records nothing for a wallet whose mount only shows a QR', () => {

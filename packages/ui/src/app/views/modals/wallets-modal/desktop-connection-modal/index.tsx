@@ -14,6 +14,7 @@ import {
     createSignal,
     Match,
     onCleanup,
+    onMount,
     Show,
     Switch,
     untrack,
@@ -175,13 +176,16 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
 
     const onClickDesktop = (): void => {
         setConnectionErrored(null);
-        if (mode() === 'extension') {
+        if (mode() === 'extension' || !universalLink()) {
             generateUniversalLink();
         }
 
         setMode('desktop');
 
-        if (isTelegramUrl(universalLink())) {
+        const link = universalLink();
+        if (!link) return;
+
+        if (isTelegramUrl(link)) {
             onClickTelegram();
         } else {
             const forceRedirect = !firstClick();
@@ -189,7 +193,7 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
 
             trackLinkOpened();
             redirectToWallet(
-                universalLink()!,
+                link,
                 props.wallet.deepLink,
                 {
                     returnStrategy: appState.returnStrategy,
@@ -287,7 +291,11 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
         onClickExtension();
     } else {
         trackSelected('desktop', props.selectionSource);
-        onClickDesktop();
+        setMode('desktop');
+        // Wait for the link-generation effect before opening a desktop-only wallet.
+        onMount(() => {
+            if (universalLink()) onClickDesktop();
+        });
     }
 
     return (

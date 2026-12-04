@@ -83,6 +83,25 @@ export function sendOpenTelegramLink(link: string, fallback?: () => void): void 
     }
 }
 
+/** Ask a native Telegram desktop client to open the wallet in the system browser. */
+export function sendOpenExternalWalletLink(link: string): boolean {
+    const host = getWindow();
+    if (!host || (!host.TelegramWebviewProxy && typeof host.external?.notify !== 'function')) {
+        return false;
+    }
+    if (!versionAtLeast('6.1') || new URL(link).protocol !== 'https:') {
+        return false;
+    }
+    if (link.length > MAX_LINK_LENGTH) {
+        link = removeEmbeddedRequestFromUniversalLink(link);
+    }
+    if (!postEvent('web_app_open_link', { url: link })) {
+        return false;
+    }
+    setLastOpenedLink({ link, type: 'external_link' });
+    return true;
+}
+
 function isIframe(): boolean {
     try {
         const window = getWindow();
@@ -95,9 +114,10 @@ function isIframe(): boolean {
     }
 }
 
-function postEvent(eventType: 'web_app_open_tg_link', eventData: { path_full: string }): void;
-function postEvent(eventType: 'web_app_expand', eventData: {}): void;
-function postEvent(eventType: string, eventData: object): void {
+function postEvent(eventType: 'web_app_open_tg_link', eventData: { path_full: string }): boolean;
+function postEvent(eventType: 'web_app_open_link', eventData: { url: string }): boolean;
+function postEvent(eventType: 'web_app_expand', eventData: {}): boolean;
+function postEvent(eventType: string, eventData: object): boolean {
     try {
         const window = getWindow();
         if (!window) {
@@ -118,8 +138,10 @@ function postEvent(eventType: string, eventData: object): void {
         } else {
             throw new TonConnectUIError(`Can't post event to TMA`);
         }
+        return true;
     } catch (e) {
         logError(`Can't post event to parent window: ${e}`);
+        return false;
     }
 }
 
