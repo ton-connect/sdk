@@ -1275,9 +1275,12 @@ export class TonConnectUI {
                 };
             }
 
+            // The user is already connected with this wallet, so picker
+            // exclusions must not hide it here.
             const walletsList = applyWalletsListConfiguration(
                 await this.walletsList,
-                appState.walletsListConfiguration
+                appState.walletsListConfiguration,
+                { applyExclusions: false }
             );
             const walletInfo = walletsList.find(item => eqWalletName(item, wallet.device.appName));
 

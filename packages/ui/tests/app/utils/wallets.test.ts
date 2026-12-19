@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { WalletInfoRemote } from '@tonconnect/sdk';
-import { orderWalletsByRank, shuffleRankTies, stripWalletNameNote } from 'src/app/utils/wallets';
+import {
+    applyWalletsListConfiguration,
+    orderWalletsByRank,
+    shuffleRankTies,
+    stripWalletNameNote
+} from 'src/app/utils/wallets';
 
 describe('app/utils/wallets: stripWalletNameNote', () => {
     it.each([
@@ -188,5 +193,80 @@ describe('app/utils/wallets: shuffleRankTies', () => {
             'mytonwallet',
             'c'
         ]);
+    });
+});
+
+describe('app/utils/wallets: applyWalletsListConfiguration excludeWallets', () => {
+    const telegram = { ...wallets('telegram')[0]!, name: 'Telegram' };
+
+    it('excludes a wallet by appName', () => {
+        const list = [telegram, ...wallets('tonkeeper')];
+
+        expect(
+            names(applyWalletsListConfiguration(list, { excludeWallets: ['telegram'] }))
+        ).toEqual(['tonkeeper']);
+    });
+
+    it('excludes a wallet by display name, case-insensitively', () => {
+        const list = [telegram, ...wallets('tonkeeper')];
+
+        expect(
+            names(applyWalletsListConfiguration(list, { excludeWallets: ['TELEGRAM'] }))
+        ).toEqual(['tonkeeper']);
+    });
+
+    it('leaves the list unchanged with no configuration or an empty exclusion list', () => {
+        const list = [telegram, ...wallets('tonkeeper')];
+
+        expect(applyWalletsListConfiguration(list)).toBe(list);
+        expect(applyWalletsListConfiguration(list, {})).toBe(list);
+        expect(applyWalletsListConfiguration(list, { excludeWallets: [] })).toBe(list);
+    });
+
+    it('ignores unknown exclusion entries', () => {
+        const list = [telegram, ...wallets('tonkeeper')];
+
+        expect(names(applyWalletsListConfiguration(list, { excludeWallets: ['nope'] }))).toEqual([
+            'Telegram',
+            'tonkeeper'
+        ]);
+    });
+
+    it('exclusion wins over an included wallet of the same name', () => {
+        const custom = { ...telegram, imageUrl: 'https://example.com/custom.png' };
+
+        expect(
+            applyWalletsListConfiguration(wallets('tonkeeper'), {
+                includeWallets: [custom],
+                excludeWallets: ['telegram']
+            }).map(wallet => wallet.appName)
+        ).toEqual(['tonkeeper']);
+    });
+
+    it('still includes custom wallets alongside an exclusion', () => {
+        const custom = wallets('custom')[0]!;
+
+        expect(
+            names(
+                applyWalletsListConfiguration([telegram, ...wallets('tonkeeper')], {
+                    includeWallets: [custom],
+                    excludeWallets: ['telegram']
+                })
+            )
+        ).toEqual(['tonkeeper', 'custom']);
+    });
+
+    it('does not exclude when resolving an already-connected wallet', () => {
+        const list = [telegram, ...wallets('tonkeeper')];
+
+        expect(
+            names(
+                applyWalletsListConfiguration(
+                    list,
+                    { excludeWallets: ['telegram'] },
+                    { applyExclusions: false }
+                )
+            )
+        ).toEqual(['Telegram', 'tonkeeper']);
     });
 });

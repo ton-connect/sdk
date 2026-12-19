@@ -17,7 +17,15 @@ export function uiWalletToWalletInfo(uiWallet: UIWallet): WalletInfo {
 
 export function applyWalletsListConfiguration(
     walletsList: WalletInfo[],
-    configuration?: WalletsListConfiguration
+    configuration?: WalletsListConfiguration,
+    options?: {
+        /**
+         * Set to `false` when resolving a wallet the user is already
+         * connected with: `excludeWallets` hides wallets from the picker,
+         * it must not make an existing session unresolvable.
+         */
+        applyExclusions?: boolean;
+    }
 ): WalletInfo[] {
     if (!configuration) {
         return walletsList;
@@ -28,6 +36,13 @@ export function applyWalletsListConfiguration(
             'name',
             walletsList,
             configuration.includeWallets.map(uiWalletToWalletInfo)
+        );
+    }
+
+    if (options?.applyExclusions !== false && configuration.excludeWallets?.length) {
+        const excludeWallets = configuration.excludeWallets;
+        walletsList = walletsList.filter(
+            wallet => !excludeWallets.some(name => eqWalletName(wallet, name))
         );
     }
 
