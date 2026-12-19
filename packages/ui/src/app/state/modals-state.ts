@@ -140,13 +140,22 @@ export const setLastSelectedWalletInfo = (
 };
 
 export const [action, setAction] = createSignal<Action | null>(null);
-export const [lastVisibleWalletsInfo, setLastVisibleWalletsInfo] = createSignal<{
+type VisibleWalletsInfo = {
     walletsMenu: 'explicit_wallet' | 'main_screen' | 'other_wallets';
     wallets: UIWalletInfo[];
-}>({
+};
+
+/** No list on screen: a wallet picked now was named by the dApp or is the one the page runs in. */
+const noVisibleWalletsInfo = (): VisibleWalletsInfo => ({
     walletsMenu: 'explicit_wallet',
     wallets: []
 });
+
+export const [lastVisibleWalletsInfo, setLastVisibleWalletsInfo] =
+    createSignal<VisibleWalletsInfo>(noVisibleWalletsInfo());
+
+export const resetLastVisibleWalletsInfo = (): void =>
+    void setLastVisibleWalletsInfo(noVisibleWalletsInfo());
 export const [lastOpenedLink, setLastOpenedLink] = createSignal<{
     link: string;
     type?: 'tg_link' | 'external_link';

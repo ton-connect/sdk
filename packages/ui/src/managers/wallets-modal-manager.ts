@@ -1,6 +1,8 @@
 import {
+    getWalletsModalIsOpened,
     lastOpenedLink,
     lastSelectedWalletInfo,
+    resetLastVisibleWalletsInfo,
     setLastSelectedWalletInfo,
     walletsModalState
 } from 'src/app/state/modals-state';
@@ -89,34 +91,55 @@ export class WalletsModalManager implements WalletsModal {
             this.consumers.forEach(consumer => consumer(state));
         });
 
+        // A closed modal shows no list. A wallet picked after it closes, named by the dApp or the
+        // one the page runs in, would otherwise be credited to the list the modal showed last.
         createEffect(
-            on(lastSelectedWalletInfo, async (selectedWallet, previousWallet) => {
-                try {
-                    const { wallets, walletsMenu } = widgetController.getLastVisibleWallets();
-                    if (selectedWallet && 'appName' in selectedWallet) {
-                        if (
-                            previousWallet &&
-                            'appName' in previousWallet &&
-                            previousWallet.appName === selectedWallet.appName
-                        ) {
-                            return;
-                        }
-
-                        const clientId = await this.connector.getSessionId();
-                        this.tracker.trackSelectedWallet(
-                            wallets.map(wallet => wallet.name),
-                            selectedWallet,
-                            walletsMenu,
-                            '',
-                            undefined,
-                            clientId,
-                            this.state.traceId
-                        );
+            on(
+                getWalletsModalIsOpened,
+                isOpened => {
+                    if (!isOpened) {
+                        resetLastVisibleWalletsInfo();
                     }
-                } catch (error) {
-                    logError(error);
-                }
-            })
+                },
+                { defer: true }
+            )
+        );
+
+        // Deferred: when the page loads, the signal holds the wallet restored from storage, which
+        // nobody picked in this page. Reported, it was a selection on every load, with no list,
+        // trace or session of its own, and it hid a real pick of the same wallet that followed.
+        createEffect(
+            on(
+                lastSelectedWalletInfo,
+                async (selectedWallet, previousWallet) => {
+                    try {
+                        const { wallets, walletsMenu } = widgetController.getLastVisibleWallets();
+                        if (selectedWallet && 'appName' in selectedWallet) {
+                            if (
+                                previousWallet &&
+                                'appName' in previousWallet &&
+                                previousWallet.appName === selectedWallet.appName
+                            ) {
+                                return;
+                            }
+
+                            const clientId = await this.connector.getSessionId();
+                            this.tracker.trackSelectedWallet(
+                                wallets.map(wallet => wallet.name),
+                                selectedWallet,
+                                walletsMenu,
+                                '',
+                                undefined,
+                                clientId,
+                                this.state.traceId
+                            );
+                        }
+                    } catch (error) {
+                        logError(error);
+                    }
+                },
+                { defer: true }
+            )
         );
 
         createEffect(
