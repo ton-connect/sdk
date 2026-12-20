@@ -1,6 +1,8 @@
 import {
+    getWalletsModalIsOpened,
     lastOpenedLink,
-    lastSelectedWalletInfo,
+    lastWalletSelection,
+    resetLastVisibleWalletsInfo,
     setLastSelectedWalletInfo,
     walletsModalState
 } from 'src/app/state/modals-state';
@@ -89,57 +91,65 @@ export class WalletsModalManager implements WalletsModal {
             this.consumers.forEach(consumer => consumer(state));
         });
 
+        // A closed modal shows no list. A wallet picked after it closes, named by the dApp or the
+        // one the page runs in, would otherwise be credited to the list the modal showed last.
         createEffect(
-            on(lastSelectedWalletInfo, async (selectedWallet, previousWallet) => {
-                try {
-                    const { wallets, walletsMenu } = widgetController.getLastVisibleWallets();
-                    if (selectedWallet && 'appName' in selectedWallet) {
+            on(
+                getWalletsModalIsOpened,
+                isOpened => {
+                    if (!isOpened) {
+                        resetLastVisibleWalletsInfo();
+                    }
+                },
+                { defer: true }
+            )
+        );
+
+        // A redirect enriches the selection that opened it. Universal links have no named
+        // wallet, so opening the link itself is the selection.
+        createEffect(
+            on(
+                () => {
+                    const selection = lastWalletSelection();
+                    const { wallet } = selection;
+                    const named = wallet && 'appName' in wallet ? wallet : null;
+                    return { selection, named, opened: named ? undefined : lastOpenedLink() };
+                },
+                async ({ selection, named, opened }, previous) => {
+                    if (named) {
                         if (
-                            previousWallet &&
-                            'appName' in previousWallet &&
-                            previousWallet.appName === selectedWallet.appName
+                            previous?.named?.appName === named.appName &&
+                            previous.selection.traceId === selection.traceId
                         ) {
                             return;
                         }
+                    } else if (opened?.selection !== selection || !isConnectUrl(opened.link)) {
+                        return;
+                    }
 
+                    try {
+                        const { wallets, walletsMenu } = widgetController.getLastVisibleWallets();
                         const clientId = await this.connector.getSessionId();
+                        const link = opened ?? lastOpenedLink();
+                        const redirect =
+                            link?.selection === selection && isConnectUrl(link.link)
+                                ? link
+                                : undefined;
                         this.tracker.trackSelectedWallet(
                             wallets.map(wallet => wallet.name),
-                            selectedWallet,
+                            named,
                             walletsMenu,
-                            '',
-                            undefined,
+                            redirect?.link ?? '',
+                            redirect?.type,
                             clientId,
-                            this.state.traceId
+                            selection.traceId
                         );
+                    } catch (error) {
+                        logError(error);
                     }
-                } catch (error) {
-                    logError(error);
-                }
-            })
-        );
-
-        createEffect(
-            on(lastOpenedLink, async openedLink => {
-                try {
-                    const { wallets, walletsMenu } = widgetController.getLastVisibleWallets();
-                    if (isConnectUrl(openedLink.link)) {
-                        const selectedWallet = lastSelectedWalletInfo();
-                        const clientId = await this.connector.getSessionId();
-                        this.tracker.trackSelectedWallet(
-                            wallets.map(wallet => wallet.name),
-                            selectedWallet && 'appName' in selectedWallet ? selectedWallet : null,
-                            walletsMenu,
-                            openedLink.link,
-                            openedLink.type,
-                            clientId,
-                            this.state.traceId
-                        );
-                    }
-                } catch (error) {
-                    logError(error);
-                }
-            })
+                },
+                { defer: true }
+            )
         );
     }
 
@@ -200,7 +210,7 @@ export class WalletsModalManager implements WalletsModal {
                 'auto-embedded',
                 options.traceId
             );
-            setLastSelectedWalletInfo(embeddedWallet);
+            setLastSelectedWalletInfo(embeddedWallet, options.traceId);
             this.connector.connect({ jsBridgeKey: embeddedWallet.jsBridgeKey }, parameters, {
                 traceId: options.traceId
             });
