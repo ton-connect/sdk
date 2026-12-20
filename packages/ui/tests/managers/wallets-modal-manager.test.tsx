@@ -24,6 +24,7 @@ import { createRoot } from 'solid-js';
 import { ITonConnect, WalletInfoCurrentlyEmbedded } from '@tonconnect/sdk';
 import {
     lastSelectedWalletInfo,
+    setLastOpenedLink,
     setLastSelectedWalletInfo,
     setLastVisibleWalletsInfo
 } from 'src/app/state/modals-state';
@@ -33,21 +34,22 @@ import { TonConnectUITracker } from 'src/tracker/ton-connect-ui-tracker';
 import { UIWalletInfo } from 'src/app/models/ui-wallet-info';
 import { WalletInfoWithOpenMethod } from 'src/models/connected-wallet';
 import { DesktopConnectionModal } from 'src/app/views/modals/wallets-modal/desktop-connection-modal';
-import { mountModal, OPENED, remoteWallet } from '../app/views/modals/wallets-modal/harness';
+import { SingleWalletModal } from 'src/app/views/modals/wallets-modal/single-wallet-modal';
+import {
+    clickButton,
+    mountModal,
+    OPENED,
+    remoteWallet
+} from '../app/views/modals/wallets-modal/harness';
 
-vi.mock('src/app/utils/url-strategy-helpers', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    // As a browser does, the wallet is opened with its universal link
-    redirectToWallet: vi.fn(
-        (
-            _universalLink: string,
-            _deepLink: string | undefined,
-            _options: unknown,
-            setOpenMethod: (method: 'universal-link' | 'custom-deeplink') => void
-        ) => setOpenMethod('universal-link')
-    ),
-    redirectToTelegram: vi.fn()
-}));
+const CONNECT_LINK =
+    'https://tonkeeper.example/ton-connect?v=2&id=abc&r=' +
+    encodeURIComponent(
+        JSON.stringify({
+            manifestUrl: 'https://app.example/manifest.json',
+            items: [{ name: 'ton_addr' }]
+        })
+    );
 
 /**
  * The v1 `connection-selected-wallet` event is sent by a watcher on the last selected wallet,
@@ -69,7 +71,7 @@ let disposers: (() => void)[] = [];
 afterEach(() => {
     disposers.forEach(dispose => dispose());
     disposers = [];
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
 });
 
 function createManager(walletsList: unknown[] = []): Harness {
@@ -123,6 +125,9 @@ describe('managers/wallets-modal-manager: v1 selected-wallet event', () => {
         await settle();
 
         expect(h.trackSelectedWallet).not.toHaveBeenCalled();
+        setLastOpenedLink({ link: 'https://app.example/help' });
+        await settle();
+        expect(h.trackSelectedWallet).not.toHaveBeenCalled();
     });
 
     it('reports a real pick of the restored wallet once, as a pick with no list shown', async () => {
@@ -149,6 +154,17 @@ describe('managers/wallets-modal-manager: v1 selected-wallet event', () => {
             undefined
         ]);
         expect(h.trackSelectedWallet.mock.calls[0]![1]).toBe(picked);
+    });
+
+    it('keeps a universal connect link even though no wallet was named', async () => {
+        clearSelection();
+        const h = createManager();
+        setLastSelectedWalletInfo({ openMethod: 'universal-link' });
+        setLastOpenedLink({ link: CONNECT_LINK, type: 'tg_link' });
+        await settle();
+        expect(h.trackSelectedWallet.mock.calls).toEqual([
+            [[], null, 'explicit_wallet', CONNECT_LINK, 'tg_link', 'session-1', undefined]
+        ]);
     });
 
     it('reports each picked wallet once, credited to the list on screen', async () => {
@@ -202,12 +218,17 @@ describe('managers/wallets-modal-manager: v1 selected-wallet event', () => {
         await h.manager.open({ traceId: 'trace-2' });
         await settle();
 
+        await h.manager.open({ traceId: 'trace-3' });
+        await settle();
+
         expect(h.trackSelectedWallet.mock.calls).toEqual([
-            [[], embeddedWallet, 'explicit_wallet', '', undefined, 'session-1', undefined]
+            [[], embeddedWallet, 'explicit_wallet', '', undefined, 'session-1', 'trace-2'],
+            [[], embeddedWallet, 'explicit_wallet', '', undefined, 'session-1', 'trace-3']
         ]);
         // v2 is sent by the pick itself, as before
         expect(h.trackWalletSelected.mock.calls).toEqual([
-            ['tonkeeper', 'embedded', 'auto-embedded', 'trace-2']
+            ['tonkeeper', 'embedded', 'auto-embedded', 'trace-2'],
+            ['tonkeeper', 'embedded', 'auto-embedded', 'trace-3']
         ]);
         expect(h.trackWalletPreselected).not.toHaveBeenCalled();
     });
@@ -216,25 +237,33 @@ describe('managers/wallets-modal-manager: v1 selected-wallet event', () => {
         clearSelection();
         const h = createManager();
 
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
         const wallet = remoteWallet('tonkeeper-pro', ['macos', 'windows', 'linux']);
-        const view = mountModal(() => (
-            <DesktopConnectionModal
-                wallet={wallet}
-                walletsModalState={OPENED}
-                selectionSource="auto-dapp-directed"
-                onBackClick={() => {}}
-                backDisabled={true}
-            />
-        ));
+        const view = mountModal(
+            () => (
+                <DesktopConnectionModal
+                    wallet={wallet}
+                    walletsModalState={OPENED}
+                    selectionSource="auto-dapp-directed"
+                    onBackClick={() => {}}
+                    backDisabled={true}
+                />
+            ),
+            CONNECT_LINK
+        );
         disposers.push(view.dispose);
         await settle();
 
+        expect(view.connect).toHaveBeenCalledTimes(1);
+        expect(open).toHaveBeenCalledTimes(1);
+        const [href] = open.mock.calls[0]!;
+        expect(href).toContain(CONNECT_LINK);
         expect(h.trackSelectedWallet.mock.calls).toEqual([
             [
                 [],
                 { ...wallet, openMethod: 'universal-link' },
                 'explicit_wallet',
-                '',
+                href,
                 undefined,
                 'session-1',
                 undefined
@@ -243,6 +272,48 @@ describe('managers/wallets-modal-manager: v1 selected-wallet event', () => {
         expect(view.trackWalletSelected.mock.calls).toEqual([
             ['tonkeeper-pro', 'connection-modal', 'auto-dapp-directed', 'trace-1', 'desktop']
         ]);
+    });
+
+    it('counts switching from QR to Desktop as one wallet choice', async () => {
+        clearSelection();
+        const h = createManager();
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const wallet = remoteWallet('tonkeeper', ['ios', 'android', 'macos', 'windows', 'linux']);
+        const view = mountModal(
+            () => (
+                <DesktopConnectionModal
+                    wallet={wallet}
+                    walletsModalState={OPENED}
+                    selectionSource="manual"
+                    onBackClick={() => {}}
+                />
+            ),
+            CONNECT_LINK
+        );
+        disposers.push(view.dispose);
+        await settle();
+        expect(h.trackSelectedWallet).toHaveBeenCalledTimes(1);
+        clickButton(view.root, 'Desktop');
+        await settle();
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(view.trackWalletSelected).toHaveBeenCalledTimes(1);
+        expect(h.trackSelectedWallet).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts the same QR wallet again on a new single-wallet trace', async () => {
+        clearSelection();
+        const h = createManager();
+        const wallet = remoteWallet('tonkeeper', ['ios', 'android']);
+        const view = mountModal(() => <SingleWalletModal />, CONNECT_LINK);
+        disposers.push(view.dispose);
+        for (const traceId of ['first', 'second']) {
+            widgetController.openSingleWalletModal(wallet, { traceId });
+            await settle();
+            widgetController.closeSingleWalletModal('action-cancelled');
+            await settle();
+        }
+        expect(view.connect.mock.calls.map(call => call[2].traceId)).toEqual(['first', 'second']);
+        expect(h.trackSelectedWallet.mock.calls.map(call => call[6])).toEqual(['first', 'second']);
     });
 
     it('reports the preselection a universal-screen pick shows a QR for, and no v2 selection', async () => {

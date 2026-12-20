@@ -11,6 +11,7 @@ import {
 import {
     Component,
     createEffect,
+    createRenderEffect,
     createSignal,
     Match,
     onCleanup,
@@ -89,7 +90,12 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
     const opensInTelegram = (): boolean =>
         props.wallet.appName !== TELEGRAM_WALLET_APP_NAME &&
         isTelegramUrl(props.wallet.universalLink);
-    const [mode, setMode] = createSignal<'mobile' | 'desktop' | 'extension'>('mobile');
+    const initialMode = supportsMobile(props.wallet)
+        ? 'mobile'
+        : supportsExtension(props.wallet)
+          ? 'extension'
+          : 'desktop';
+    const [mode, setMode] = createSignal<'mobile' | 'desktop' | 'extension'>(initialMode);
 
     const [connectionErrored, setConnectionErrored] = createSignal<
         'missing-features' | 'connection-declined' | 'not-supported' | 'wrong-network' | null
@@ -151,7 +157,8 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
         );
     };
 
-    createEffect(() => {
+    // Desktop-only wallets redirect during mount, before a normal effect runs.
+    createRenderEffect(() => {
         if (
             untrack(mode) !== 'extension' &&
             (supportsMobile(props.wallet) || supportsDesktop(props.wallet))
@@ -181,7 +188,11 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
 
         setMode('desktop');
 
-        if (isTelegramUrl(universalLink())) {
+        const link = universalLink();
+        if (!link) {
+            return;
+        }
+        if (isTelegramUrl(link)) {
             onClickTelegram();
         } else {
             const forceRedirect = !firstClick();
@@ -189,7 +200,7 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
 
             trackLinkOpened();
             redirectToWallet(
-                universalLink()!,
+                link,
                 props.wallet.deepLink,
                 {
                     returnStrategy: appState.returnStrategy,
@@ -278,9 +289,9 @@ export const DesktopConnectionModal: Component<DesktopConnectionProps> = props =
 
     // With no QR to show, the mount is the commitment, so it records a selection with the source
     // of the preselection it completes.
-    if (supportsMobile(props.wallet)) {
+    if (initialMode === 'mobile') {
         onClickMobile();
-    } else if (supportsExtension(props.wallet)) {
+    } else if (initialMode === 'extension') {
         if (isWalletInfoCurrentlyInjected(props.wallet)) {
             trackSelected('extension', props.selectionSource);
         }

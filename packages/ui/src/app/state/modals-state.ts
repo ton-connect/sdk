@@ -1,4 +1,4 @@
-import { createMemo, createSignal } from 'solid-js';
+import { createMemo, createSignal, untrack } from 'solid-js';
 import { WalletInfoWithOpenMethod, WalletOpenMethod } from 'src/models/connected-wallet';
 import { LastSelectedWalletInfoStorage } from 'src/storage';
 import { ReturnStrategy } from 'src/models';
@@ -111,21 +111,21 @@ export const getSingleWalletModalWalletInfo = createMemo(() => {
 
 let lastSelectedWalletInfoStorage =
     typeof window !== 'undefined' ? new LastSelectedWalletInfoStorage() : undefined;
-export const [lastSelectedWalletInfo, _setLastSelectedWalletInfo] = createSignal<
-    | WalletInfoWithOpenMethod
-    | {
-          openMethod: WalletOpenMethod;
-      }
-    | null
->(lastSelectedWalletInfoStorage?.getLastSelectedWalletInfo() || null);
+type SelectedWallet = WalletInfoWithOpenMethod | { openMethod: WalletOpenMethod } | null;
+type WalletSelection = {
+    wallet: SelectedWallet;
+    traceId?: string;
+};
+
+export const [lastWalletSelection, setLastWalletSelection] = createSignal<WalletSelection>({
+    wallet: lastSelectedWalletInfoStorage?.getLastSelectedWalletInfo() || null
+});
+
+export const lastSelectedWalletInfo = (): SelectedWallet => lastWalletSelection().wallet;
 
 export const setLastSelectedWalletInfo = (
-    walletInfo:
-        | WalletInfoWithOpenMethod
-        | {
-              openMethod: WalletOpenMethod;
-          }
-        | null
+    walletInfo: SelectedWallet,
+    traceId = untrack(() => singleWalletModalState().traceId ?? walletsModalState().traceId)
 ): void => {
     if (!lastSelectedWalletInfoStorage) {
         lastSelectedWalletInfoStorage = new LastSelectedWalletInfoStorage();
@@ -136,7 +136,7 @@ export const setLastSelectedWalletInfo = (
     } else {
         lastSelectedWalletInfoStorage.removeLastSelectedWalletInfo();
     }
-    _setLastSelectedWalletInfo(walletInfo);
+    setLastWalletSelection({ wallet: walletInfo, traceId });
 };
 
 export const [action, setAction] = createSignal<Action | null>(null);
@@ -156,9 +156,16 @@ export const [lastVisibleWalletsInfo, setLastVisibleWalletsInfo] =
 
 export const resetLastVisibleWalletsInfo = (): void =>
     void setLastVisibleWalletsInfo(noVisibleWalletsInfo());
-export const [lastOpenedLink, setLastOpenedLink] = createSignal<{
+
+type OpenedLink = {
     link: string;
     type?: 'tg_link' | 'external_link';
-}>({
-    link: ''
-});
+};
+
+export const [lastOpenedLink, recordOpenedLink] = createSignal<
+    OpenedLink & { selection: WalletSelection }
+>();
+
+export const setLastOpenedLink = (link: OpenedLink): void => {
+    recordOpenedLink({ ...link, selection: untrack(lastWalletSelection) });
+};

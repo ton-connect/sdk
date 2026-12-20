@@ -881,7 +881,7 @@ export class TonConnectUI {
                 'auto-embedded',
                 options.traceId
             );
-            setLastSelectedWalletInfo(embeddedWallet);
+            setLastSelectedWalletInfo(embeddedWallet, options.traceId);
             this.connector.connect({ jsBridgeKey: embeddedWallet.jsBridgeKey }, parameters, {
                 traceId: options.traceId
             });
