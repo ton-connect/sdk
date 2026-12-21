@@ -1091,6 +1091,17 @@ tonConnectUI.uiOptions = {
 }
 ```
 
+### Exclude wallets
+Pass `excludeWallets` with wallet `appName`s (or names, case-insensitive) to hide registry wallets from the picker. For example, hide the Telegram Money entry for accounts where Money is unavailable:
+```ts
+tonConnectUI.uiOptions = {
+    walletsListConfiguration: {
+        excludeWallets: ['telegram']
+    }
+}
+```
+Exclusion wins over an `includeWallets` entry of the same name, and does not disconnect or hide a wallet the user is already connected with.
+
 ## Add connect request parameters (ton_proof)
 Use `tonConnectUI.setConnectRequestParameters` function to pass your connect request parameters.
 

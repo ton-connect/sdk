@@ -15,4 +15,15 @@ export type WalletsListConfiguration = {
      * rank included.
      */
     includeWallets?: UIWallet[];
+
+    /**
+     * Wallets to hide from the picker, named by `appName` or `name`
+     * (case-insensitive). Use this for registry wallets your dApp cannot
+     * support — for example, `['telegram']` hides the Telegram Money entry
+     * for accounts where Money is unavailable. Exclusion wins over an
+     * `includeWallets` entry of the same name. A wallet the user is already
+     * connected with stays resolvable, so excluding it does not break an
+     * existing session.
+     */
+    excludeWallets?: string[];
 };
