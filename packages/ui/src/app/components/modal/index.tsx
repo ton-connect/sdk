@@ -223,6 +223,7 @@ export const Modal: Component<ModalProps> = props => {
                         )}
                         role="dialog"
                         aria-modal="true"
+                        tabIndex={-1}
                         use:clickOutside={() => props.onClose()}
                         use:keyPressed={() => props.onClose()}
                         use:androidBackHandler={{
