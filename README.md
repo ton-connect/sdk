@@ -2,7 +2,7 @@
 
 Welcome to the implementation of the TonConnect protocol! Before diving in, here's where to start:
 
-
+- Already using TON Connect? [Read the migration guide for dApps](./MIGRATION.md).
 - Easily connect users to your Dapp and start blockchain interactions:
   - [TON Connect UI React](https://www.npmjs.com/package/@tonconnect/ui-react): Seamlessly integrate wallet connection components into your React app.
   - [TON Connect UI](https://www.npmjs.com/package/@tonconnect/ui): Quickly add wallet connection components to your Dapp.
