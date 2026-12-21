@@ -247,6 +247,7 @@ export class TonConnectUI {
         if (options.uiPreferences?.theme) {
             if (options.uiPreferences?.theme !== 'SYSTEM') {
                 this.systemThemeChangeUnsubscribe?.();
+                this.systemThemeChangeUnsubscribe = null;
                 setTheme(options.uiPreferences.theme, options.uiPreferences.colorsSet);
             } else {
                 setTheme(getSystemTheme(), options.uiPreferences.colorsSet);
