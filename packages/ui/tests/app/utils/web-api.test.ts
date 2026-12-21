@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi, MockInstance } from 'vitest';
-import { openLink, MAX_LINK_LENGTH } from 'src/app/utils/web-api';
+import { disableScroll, enableScroll, openLink, MAX_LINK_LENGTH } from 'src/app/utils/web-api';
 
 describe('web-api openLink — embedded request length guard', () => {
     let openSpy: MockInstance<Window['open']>;
@@ -182,5 +182,35 @@ describe('web-api openLink — embedded request length guard', () => {
             openLink(link);
             expect(getOpenedHref().length).toBeLessThan(link.length);
         });
+    });
+});
+
+describe('web-api modal scroll lock', () => {
+    it.each([
+        { top: '24px', priority: '' },
+        { top: '24px', priority: 'important' },
+        { top: '', priority: '' }
+    ])('restores body top $top with priority $priority', ({ top, priority }) => {
+        const root = document.documentElement;
+        const height = vi.spyOn(root, 'scrollHeight', 'get').mockReturnValue(2000);
+        const scroll = vi.spyOn(root, 'scrollTop', 'get').mockReturnValue(300);
+        const scrollTo = vi.fn();
+        Object.defineProperty(root, 'scrollTo', { value: scrollTo, configurable: true });
+        document.body.style.setProperty('top', top, priority);
+
+        try {
+            disableScroll();
+            expect(document.body.style.top).toBe('-300px');
+            enableScroll();
+            expect(document.body.style.top).toBe(top);
+            expect(document.body.style.getPropertyPriority('top')).toBe(priority);
+            expect(scrollTo).toHaveBeenCalledWith({ top: 300 });
+        } finally {
+            enableScroll();
+            document.body.style.removeProperty('top');
+            Reflect.deleteProperty(root, 'scrollTo');
+            height.mockRestore();
+            scroll.mockRestore();
+        }
     });
 });

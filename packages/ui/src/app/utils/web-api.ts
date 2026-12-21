@@ -79,23 +79,34 @@ export function subscribeToThemeChange(callback: (theme: THEME) => void): () => 
         window.matchMedia('(prefers-color-scheme: dark)').removeEventListener('change', handler);
 }
 
+let scrollLock: { top: string; topPriority: string; scrollTop: number } | undefined;
+
 export function disableScroll(): void {
-    if (document.documentElement.scrollHeight === document.documentElement.clientHeight) {
+    const root = document.documentElement;
+    if (scrollLock || root.scrollHeight === root.clientHeight) {
         return;
     }
 
-    document.body.style.top = toPx(-document.documentElement.scrollTop);
+    const style = document.body.style;
+    scrollLock = {
+        top: style.getPropertyValue('top'),
+        topPriority: style.getPropertyPriority('top'),
+        scrollTop: root.scrollTop
+    };
+    style.setProperty('top', toPx(-scrollLock.scrollTop), scrollLock.topPriority);
     document.body.classList.add(disableScrollClass);
 }
 
 export function enableScroll(): void {
-    if (!document.body.classList.contains(disableScrollClass)) {
+    if (!scrollLock) {
         return;
     }
 
+    const { top, topPriority, scrollTop } = scrollLock;
+    scrollLock = undefined;
     document.body.classList.remove(disableScrollClass);
-    document.documentElement.scrollTo({ top: -parseFloat(getComputedStyle(document.body).top) });
-    document.body.style.top = 'auto';
+    document.body.style.setProperty('top', top, topPriority);
+    document.documentElement.scrollTo({ top: scrollTop });
 }
 
 export function fixMobileSafariActiveTransition(): void {
