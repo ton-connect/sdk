@@ -9,6 +9,7 @@ import {
 } from '@tonconnect/sdk';
 
 import { TonConnectUI } from 'src/ton-connect-ui';
+import { widgetController } from 'src/app/widget-controller';
 
 const KEY = 'testwallet';
 const ADDRESS = '0:' + '3'.repeat(64);
@@ -114,5 +115,35 @@ describe('TonConnectUI.sendTransaction with an injected wallet that rejects', ()
         expect(error).toBeInstanceOf(WalletTransportError);
         expect(error).toBeInstanceOf(TonConnectError);
         expect(error.message).not.toContain('Unhandled error');
+    });
+});
+
+describe('TonConnectUI action options', () => {
+    it.each([
+        { patch: { language: 'ru' as const }, openModal: true },
+        { patch: { actionsConfiguration: { modals: [] } }, openModal: false }
+    ])('keeps notification settings after applying $patch', async ({ patch, openModal }) => {
+        const ui = await connectedUI(() => Promise.reject(new Error('300')));
+        const setAction = vi.spyOn(widgetController, 'setAction').mockImplementation(() => {});
+
+        try {
+            ui.uiOptions = { actionsConfiguration: { notifications: ['error'] } };
+            ui.uiOptions = patch;
+
+            await expect(ui.sendTransaction(tx())).rejects.toBeInstanceOf(UserRejectsError);
+
+            expect(setAction).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    name: 'confirm-transaction',
+                    showNotification: false,
+                    openModal
+                })
+            );
+            expect(setAction).toHaveBeenCalledWith(
+                expect.objectContaining({ name: 'transaction-canceled', showNotification: true })
+            );
+        } finally {
+            setAction.mockRestore();
+        }
     });
 });
