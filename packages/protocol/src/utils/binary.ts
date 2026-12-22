@@ -11,7 +11,7 @@ export function concatUint8Arrays(buffer1: Uint8Array, buffer2: Uint8Array): Uin
  * `Uint8Array`s.
  */
 export function splitToUint8Arrays(array: Uint8Array, index: number): [Uint8Array, Uint8Array] {
-    if (index >= array.length) {
+    if (index < 0 || index >= array.length) {
         throw new Error('Index is out of buffer');
     }
 
@@ -33,7 +33,7 @@ export function toHexString(byteArray: Uint8Array): string {
  * Inverse of {@link toHexString}. Throws when `hexString` has an odd length.
  */
 export function hexToByteArray(hexString: string): Uint8Array {
-    if (hexString.length % 2 !== 0) {
+    if (hexString.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hexString)) {
         throw new Error(`Cannot convert ${hexString} to bytesArray`);
     }
     const result = new Uint8Array(hexString.length / 2);
