@@ -82,6 +82,18 @@ export interface TonConnectOptions {
     walletsListCacheTTLMs?: number;
 
     /**
+     * Maximum time in milliseconds to wait for the wallets list to load. When
+     * the list has not loaded by then, the request is aborted and the bundled
+     * fallback wallets list is used instead, so a slow or unreachable source
+     * does not block the connect flow.
+     *
+     * Set to `Infinity` to wait for the request without a timeout.
+     *
+     * @default 5000
+     */
+    walletsListFetchTimeoutMs?: number;
+
+    /**
      * Required wallet capabilities. Wallets that do not advertise every
      * requested feature are hidden from the picker (and rejected at connect
      * time if the user selects one through a custom flow).
