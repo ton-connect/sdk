@@ -86,6 +86,111 @@ describe('Wallets list manager tests', () => {
         );
     });
 
+    describe('fetch timeout', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('Should wait 5000ms for the wallets list by default', () => {
+            expect(walletsListManager['fetchTimeoutMs']).toBe(5000);
+        });
+
+        it('Should abort the request and use the fallback wallets list when loading times out', async () => {
+            vi.useFakeTimers();
+
+            const fetchTimeoutMs = 3000;
+            const manager = new WalletsListManager({ fetchTimeoutMs });
+            let requestAborted = false;
+            let settled = false;
+
+            fetchMocker.mockIf(
+                manager['walletsListSource'],
+                request =>
+                    new Promise((_resolve, reject) => {
+                        request.signal.addEventListener('abort', () => {
+                            requestAborted = true;
+                            reject(request.signal.reason);
+                        });
+                    })
+            );
+
+            const walletsListPromise = manager.getWallets();
+            walletsListPromise.then(() => (settled = true));
+
+            await vi.advanceTimersByTimeAsync(fetchTimeoutMs - 1);
+            expect(requestAborted).toBe(false);
+            expect(settled).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(1);
+            const walletsList = await walletsListPromise;
+
+            expect(requestAborted).toBe(true);
+            expect(logError).toBeCalledTimes(1);
+
+            const error = (logError as Mock).mock.calls[0]?.[0];
+            expect(error).toBeInstanceOf(FetchWalletsError);
+            expect(String(error)).toContain(
+                `Wallets list loading timed out after ${fetchTimeoutMs}ms`
+            );
+            expect(walletsList).toEqual(
+                manager['walletConfigDTOListToWalletConfigList'](FALLBACK_WALLETS_LIST)
+            );
+        });
+
+        it('Should not abort a request that finished before the timeout', async () => {
+            vi.useFakeTimers();
+
+            const manager = new WalletsListManager({ fetchTimeoutMs: 5000 });
+            let requestAborted = false;
+
+            fetchMocker.mockIf(manager['walletsListSource'], request => {
+                request.signal.addEventListener('abort', () => (requestAborted = true));
+                return { body: JSON.stringify(defaultWalletsList.source) };
+            });
+
+            const walletsList = await manager.getWallets();
+            await vi.advanceTimersByTimeAsync(10_000);
+
+            expect(requestAborted).toBe(false);
+            expect(logError).toBeCalledTimes(0);
+            expect(walletsList).toEqual(defaultWalletsList.parsed);
+        });
+
+        it('Should wait without a timeout when the timeout is disabled', async () => {
+            vi.useFakeTimers();
+
+            const manager = new WalletsListManager({ fetchTimeoutMs: Infinity });
+            let requestAborted = false;
+            let respond: (() => void) | undefined;
+            let settled = false;
+
+            fetchMocker.mockIf(
+                manager['walletsListSource'],
+                request =>
+                    new Promise(resolve => {
+                        request.signal.addEventListener('abort', () => {
+                            requestAborted = true;
+                        });
+                        respond = () =>
+                            resolve({ body: JSON.stringify(defaultWalletsList.source) });
+                    })
+            );
+
+            const walletsListPromise = manager.getWallets();
+            walletsListPromise.then(() => (settled = true));
+
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(requestAborted).toBe(false);
+            expect(settled).toBe(false);
+
+            respond!();
+            const walletsList = await walletsListPromise;
+
+            expect(logError).toBeCalledTimes(0);
+            expect(walletsList).toEqual(defaultWalletsList.parsed);
+        });
+    });
+
     it('Should keep the ui hint only when it is a boolean', () => {
         const parseUi = (isButtonTransparent: unknown) =>
             walletsListManager['walletConfigDTOListToWalletConfigList']([

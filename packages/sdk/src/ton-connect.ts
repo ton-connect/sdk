@@ -229,6 +229,7 @@ export class TonConnect implements ITonConnect {
         this.walletsList = new WalletsListManager({
             walletsListSource: options?.walletsListSource,
             cacheTTLMs: options?.walletsListCacheTTLMs,
+            fetchTimeoutMs: options?.walletsListFetchTimeoutMs,
             onDownloadDurationMeasured: (duration: number | undefined) => {
                 this.analytics?.setWalletListDownloadDuration(duration);
             }
